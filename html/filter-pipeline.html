@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CANSLIM 过滤管道 · 流程图</title>
+<script src="https://cdn.jsdelivr.net/npm/markmap-autoloader@0.17"></script>
+<style>
+  body { margin: 0; background: #f8fafc; }
+  .markmap { width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<div class="markmap">
+
+# CANSLIM 过滤管道
+
+## Step 0: 行情获取（6次API → ~2s）
+### 数据源
+- `daily_basic(today)` → 全市场行情（市值/换手率）
+- `daily(today)` → 收盘价/涨跌幅（给N维度52周高）
+- `daily(250日前)` → RPS快照
+- `daily(125日前)` → RPS快照
+- `daily(50日前)` → RPS快照
+- `stock_basic` → 上市日期/行业/名称
+- `trade_cal` → 交易日历
+### 降级链
+- tushare → akshare（stock_zh_a_spot_em）→ 腾讯财经
+### 输出: ~5500只
+
+## Step 1: 基础过滤
+### 过滤条件
+- ❌ ST/退市股 → 名称含"ST"或"退"
+- ❌ 停牌股 → 成交量为0
+- ❌ 科创板 → 代码 68 开头
+- ❌ 创业板 → 代码 30 开头
+- ❌ 股价 < 5元
+- ❌ 上市 < 1年（不够250天算RPS）
+### 通过: ~3300只
+
+## Step 2: 流通市值过滤（RPS之前）
+### 条件
+- ❌ 流通市值 < 50亿
+- ❌ 流通市值 > 500亿
+### 通过: ~1700只
+
+## Step 3: RPS 全市场排名（IBD三窗口）
+### 算法
+- 250日涨幅 × 63%
+- 125日涨幅 × 21%
+- 50日涨幅 × 16%
+- 加权平均 → 全市场百分位排名
+### 过滤
+- ❌ RPS < 50（后50%不要）
+### 通过: ~850只
+
+## Step 4: 快速分预筛（零额外API）
+### 已有数据
+- S: 已通过市值过滤 → 必得1分
+- I: 换手率 2%~15%？
+- L: RPS ≥ 80？
+### 条件
+- ❌ S + I + L ≤ 0（快速分=0）→ 跳过财务查询
+### 通过: ~650只需查财务
+
+## Step 5: 财务数据获取
+### 数据
+- `fina_indicator(profit_dedt, roe)` × 650次
+- `income(n_income_attr_p)` × 650次（仅ROE≥17%查）
+### C维度 → 扣非净利润同比（q_profit_yoy）
+### A维度 → 年报ROE + 5年净利润CAGR
+### 门控
+- ❌ ROE < 10% 且 扣非同比 < 10% → 跳过后续
+### 通过: ~500只
+
+## Step 6: K线形态
+### N维度
+- 取 380 天 daily 数据 → 52周最高价
+- `near_high_ratio = 当前价 / 52周最高价`
+- `gain_from_low = (当前价 - 52周最低价) / 52周最低价`
+### 条件
+- ✅ near_high_ratio ≥ 0.85（接近新高）
+- ✅ gain_from_low < 1.0（从低点未翻倍）
+### 并发: ThreadPoolExecutor × 8
+
+## Step 7: 市场趋势（M维度）
+### 条件
+- 沪深300 > 200日均线 → market_ok ✅
+- 沪深300 < 200日均线 → market_ok ❌
+### 来源
+- `index_daily(000300.SH)`
+- akshare降级
+
+## Step 8: 七维度打分
+### 打分逻辑
+- C: 扣非同比 ≥ 25% → +1
+- A: ROE ≥ 17% 且 CAGR ≥ 25% → +1
+- N: 接近52周新高且未翻倍 → +1
+- S: 流通市值 50~500亿 → +1（已保证）
+- L: RPS ≥ 80 → +1
+- I: 换手率 2%~15% → +1
+- M: 沪深300 > 200MA → 不扣分
+### 筛选
+- ❌ score < 3 → 排除
+- 排序: (score降, RPS降)
+- 输出 Top 20
+
+## 数据漏斗（数量变化）
+```
+全市场 ~5500
+  ↓ Step1 基础过滤
+~3300
+  ↓ Step2 市值 50~500亿
+~1700
+  ↓ Step3 RPS ≥ 50
+~850
+  ↓ Step4 快速分预筛
+~650
+  ↓ Step5 财务数据
+~500（查财务）
+  ↓ Step6 K线形态 → Step7 M → Step8 打分
+~50-200（score≥3）
+  ↓ Top 20
+✅ 最终输出 20只
+```
+
+## API 耗时
+| 步骤 | 请求数 | 耗时 | 占比 |
+|:----|:-----:|:----:|:----:|
+| 行情获取 | 6次 | ~2s | 0.5% |
+| RPS | 4次 | ~1s | 0.3% |
+| 财务数据 | ~1300次 | ~4min | 66% |
+| K线形态 | ~650次 | ~1.5min | 25% |
+| 其他 | ~5次 | ~2s | 0.5% |
+| **总计** | **~1965次** | **~6min** | |
+
+## 你想改什么？
+- 过滤条件太严/太松？
+- 某一步的顺序不对？
+- 缺少某些过滤？
+- 想调整参数阈值？
+
+</div>
+</body>
+</html>

@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CANSLIM 筛选逻辑</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, 'Microsoft YaHei', sans-serif; background: #0f172a; color: #e2e8f0; padding: 40px; }
+h1 { font-size: 24px; margin-bottom: 8px; }
+.sub { color: #94a3b8; margin-bottom: 30px; font-size: 14px; }
+
+.section { margin-bottom: 30px; }
+.section h2 { font-size: 18px; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+
+/* 筛选漏斗 */
+.funnel { background: #1e293b; border-radius: 12px; border: 1px solid #334155; overflow: hidden; }
+.funnel-row { display: flex; align-items: center; padding: 14px 20px; border-bottom: 1px solid #334155; gap: 16px; }
+.funnel-row:last-child { border: none; }
+.funnel-step { width: 80px; font-size: 12px; color: #64748b; flex-shrink: 0; }
+.funnel-bar { flex: 1; height: 28px; background: #0f172a; border-radius: 14px; position: relative; overflow: hidden; }
+.funnel-fill { height: 100%; border-radius: 14px; display: flex; align-items: center; justify-content: flex-end; padding-right: 12px; font-size: 12px; font-weight: 600; transition: width 0.5s; }
+.funnel-count { width: 100px; text-align: right; font-size: 13px; color: #94a3b8; flex-shrink: 0; }
+.funnel-status { width: 60px; text-align: center; flex-shrink: 0; }
+
+/* 七维度卡片 */
+.dim-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.dim-card { background: #1e293b; border-radius: 10px; padding: 16px; border: 1px solid #334155; }
+.dim-card.full { grid-column: 1/-1; }
+.dim-card h3 { font-size: 14px; margin-bottom: 4px; }
+.dim-card .rule { font-size: 12px; color: #94a3b8; margin-bottom: 8px; }
+.dim-card .status { font-size: 13px; padding: 4px 0; }
+.dim-card .green { color: #22c55e; }
+.dim-card .red { color: #ef4444; }
+.dim-card .gray { color: #64748b; }
+.dim-card .example { font-size: 12px; color: #64748b; margin-top: 6px; padding-top: 6px; border-top: 1px solid #1e293b; }
+
+/* 决策树 */
+.tree { background: #1e293b; border-radius: 12px; padding: 20px; border: 1px solid #334155; }
+.tree-step { display: flex; align-items: center; padding: 10px 0; border-bottom: 1px solid #1e293b; gap: 12px; }
+.tree-step:last-child { border: none; }
+.tree-num { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+.tree-num.pass { background: #166534; color: #86efac; }
+.tree-num.fail { background: #7f1d1d; color: #fca5a5; }
+.tree-num.skip { background: #1e3a5f; color: #93c5fd; }
+.tree-name { width: 100px; font-size: 13px; flex-shrink: 0; }
+.tree-desc { flex: 1; font-size: 12px; color: #94a3b8; }
+.tree-action { font-size: 12px; color: #f59e0b; }
+
+.tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 4px; }
+.tag.pass { background: #166534; color: #86efac; }
+.tag.fail { background: #7f1d1d; color: #fca5a5; }
+.tag.skip { background: #3b3b3b; color: #94a3b8; }
+
+/* 常见问题 */
+.faq { background: #1e293b; border-radius: 12px; padding: 20px; border: 1px solid #334155; }
+.faq-item { padding: 12px 0; border-bottom: 1px solid #1e293b; }
+.faq-item:last-child { border: none; }
+.faq-q { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.faq-a { font-size: 13px; color: #94a3b8; line-height: 1.6; }
+</style>
+</head>
+<body>
+
+<h1>🔍 CANSLIM 筛选逻辑说明</h1>
+<p class="sub">从全市场 5500+ 到 Top 20，每一步筛掉什么</p>
+
+<!-- 筛选漏斗 -->
+<div class="section">
+  <h2>📉 筛选漏斗</h2>
+  <div class="funnel">
+    <div class="funnel-row">
+      <div class="funnel-step">Step 0</div>
+      <div class="funnel-bar"><div class="funnel-fill" style="width:100%;background:#3b82f6;">5500+</div></div>
+      <div class="funnel-count">5513 只</div>
+      <div class="funnel-status">全市场A股</div>
+    </div>
+    <div class="funnel-row">
+      <div class="funnel-step">Step 1</div>
+      <div class="funnel-bar"><div class="funnel-fill" style="width:60%;background:#6366f1;">3336</div></div>
+      <div class="funnel-count">↓ 3336</div>
+      <div class="funnel-status"><span class="tag fail">过滤</span></div>
+    </div>
+    <div class="funnel-row">
+      <div class="funnel-step">Step 2</div>
+      <div class="funnel-bar"><div class="funnel-fill" style="width:40%;background:#8b5cf6;">2821</div></div>
+      <div class="funnel-count">↓ 2821</div>
+      <div class="funnel-status"><span class="tag fail">排除</span></div>
+    </div>
+    <div class="funnel-row">
+      <div class="funnel-step">Step 3</div>
+      <div class="funnel-bar"><div class="funnel-fill" style="width:25%;background:#f59e0b;">1414</div></div>
+      <div class="funnel-count">↓ 1414</div>
+      <div class="funnel-status"><span class="tag skip">市值</span></div>
+    </div>
+    <div class="funnel-row">
+      <div class="funnel-step">Step 4</div>
+      <div class="funnel-bar"><div class="funnel-fill" style="width:12%;background:#f97316;">364</div></div>
+      <div class="funnel-count">↓ 364</div>
+      <div class="funnel-status"><span class="tag skip">RPS+快速</span></div>
+    </div>
+    <div class="funnel-row">
+      <div class="funnel-step">Step 5</div>
+      <div class="funnel-bar"><div class="funnel-fill" style="width:6%;background:#ef4444;">75</div></div>
+      <div class="funnel-count">↓ 75</div>
+      <div class="funnel-status"><span class="tag fail">财务门控</span></div>
+    </div>
+    <div class="funnel-row">
+      <div class="funnel-step">Final</div>
+      <div class="funnel-bar"><div class="funnel-fill" style="width:0.4%;background:#22c55e;">20</div></div>
+      <div class="funnel-count">20 只</div>
+      <div class="funnel-status"><span class="tag pass">Top 20</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- 每步过滤条件 -->
+<div class="section">
+  <h2>🧹 各步骤过滤条件</h2>
+  <div class="funnel" style="padding:20px;">
+
+    <div style="margin-bottom:16px;"><span class="tag fail" style="margin-right:8px;">ST/退/停牌</span> <code>名称含ST或退 | 成交量=0 | 代码68开头(科创板) | 代码30开头(创业板)</code></div>
+    <div style="margin-bottom:16px;"><span class="tag fail" style="margin-right:8px;">股价</span> <code>最新价 &lt; 5元 → 排除（CANSLIM极少标的低于5元）</code></div>
+    <div style="margin-bottom:16px;"><span class="tag fail" style="margin-right:8px;">上市日期</span> <code>上市 &lt; 1年 → 排除（不够250日算RPS）</code></div>
+    <div style="margin-bottom:16px;"><span class="tag skip" style="margin-right:8px;">S 流通市值</span> <code>50亿 ~ 500亿（流通市值，非总市值）</code></div>
+    <div style="margin-bottom:16px;"><span class="tag skip" style="margin-right:8px;">L RPS</span> <code>RPS &lt; 50 → 排除（全市场排名后50%不要）</code></div>
+    <div style="margin-bottom:16px;"><span class="tag skip" style="margin-right:8px;">I 换手率</span> <code>快速分预筛中剔除 换手率&lt;2%或&gt;15% 且 RPS&lt;80 且 市值不满足的</code></div>
+    <div style="margin-bottom:16px;"><span class="tag fail" style="margin-right:8px;">财务门控</span> <code>ROE &lt; 0% 或 扣非同比 &lt; 0% 或 CAGR &lt; 0% → 剔除</code></div>
+
+    <hr style="border-color:#334155; margin: 20px 0;">
+
+    <h3 style="color:#94a3b8; font-size:14px; margin-bottom:12px;">✅ 最终亮灯条件（7维度）</h3>
+  </div>
+</div>
+
+<!-- 七维度 -->
+<div class="section">
+  <h2>💡 七维度亮灯条件</h2>
+  <div class="dim-grid">
+    <div class="dim-card">
+      <h3>C <span class="tag pass">盈利增速</span></h3>
+      <div class="rule">扣非净利润同比 ≥ 25%</div>
+      <div class="status"><span class="green">✅ 通过</span> ≥25%</div>
+      <div class="status"><span class="red">❌ 不通过</span> &lt;25% 或暂无</div>
+      <div class="example">例：104.37% → ✅ 通过</div>
+    </div>
+    <div class="dim-card">
+      <h3>A <span class="tag pass">长期价值</span></h3>
+      <div class="rule">ROE ≥ 17% 且 5年均增速 ≥ 25%</div>
+      <div class="status"><span class="green">✅ 通过</span> ROE≥17% + 增速≥25%</div>
+      <div class="status"><span class="red">❌ 不通过</span> 任一不满足</div>
+      <div class="example">例：ROE=4.77% 增速=-6.71% → ❌</div>
+    </div>
+    <div class="dim-card">
+      <h3>N <span class="tag pass">形态突破</span></h3>
+      <div class="rule">接近52周新高 ≥ 85%</div>
+      <div class="status"><span class="green">✅ 通过</span> 当前价/250日最高 ≥85%</div>
+      <div class="status"><span class="red">❌ 不通过</span> &lt;85%</div>
+      <div class="example">例：98.3% → ✅ 接近新高</div>
+    </div>
+    <div class="dim-card">
+      <h3>S <span class="tag skip">流通市值</span></h3>
+      <div class="rule">50亿 ≤ 流通市值 ≤ 500亿</div>
+      <div class="status"><span class="green">✅ 通过</span> 50~500亿</div>
+      <div class="status"><span class="red">❌ 不通过</span> 过小仙股或过大巨无霸</div>
+      <div class="example">例：64亿 → ✅ 适中</div>
+    </div>
+    <div class="dim-card">
+      <h3>L <span class="tag pass">相对强度</span></h3>
+      <div class="rule">RPS ≥ 80（全市场百分位）</div>
+      <div class="status"><span class="green">✅ 通过</span> RPS≥80</div>
+      <div class="status"><span class="red">❌ 不通过</span> &lt;80</div>
+      <div class="example">例：RPS=84.9 → ✅</div>
+    </div>
+    <div class="dim-card">
+      <h3>I <span class="tag skip">机构关注</span></h3>
+      <div class="rule">换手率 2% ~ 15%</div>
+      <div class="status"><span class="green">✅ 通过</span> 2%~15%</div>
+      <div class="status"><span class="red">❌ 不通过</span> &lt;2%冷门 或 &gt;15%过热</div>
+      <div class="example">例：13.58% → ✅</div>
+    </div>
+    <div class="dim-card">
+      <h3>M <span class="tag pass">市场大势</span></h3>
+      <div class="rule">沪深300 &gt; 200日均线</div>
+      <div class="status"><span class="green">✅ 通过</span> 均线上方</div>
+      <div class="status"><span class="red">❌ 不通过</span> 均线下方</div>
+      <div class="example">当前：✅ 均线上方</div>
+    </div>
+    <div class="dim-card full">
+      <h3>📊 打分规则</h3>
+      <div class="rule">每通过一个维度 +1 分，满分 7 分</div>
+      <div style="display:flex; gap:16px; margin-top:8px;">
+        <div>🏆 <strong>7/7</strong> 完美</div>
+        <div>⭐ <strong>5-6/7</strong> 优秀</div>
+        <div>✅ <strong>3-4/7</strong> 及格</div>
+        <div>❌ <strong>0-2/7</strong> 不足</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 决策树 -->
+<div class="section">
+  <h2>🌳 信号决策树（5步）</h2>
+  <div class="tree">
+    <div class="tree-step">
+      <div class="tree-num pass">1</div>
+      <div class="tree-name">市场环境</div>
+      <div class="tree-desc">ADX ≥ 25 → 趋势明确 ✅ → 继续</div>
+      <div class="tree-action">否则 → 🔴 观望</div>
+    </div>
+    <div class="tree-step">
+      <div class="tree-num pass">2</div>
+      <div class="tree-name">趋势结构</div>
+      <div class="tree-desc">价格在自适应趋势线上下方 ✅ → 继续</div>
+      <div class="tree-action">方向不明 → 🔴 观望</div>
+    </div>
+    <div class="tree-step">
+      <div class="tree-num pass">3</div>
+      <div class="tree-name">共振度</div>
+      <div class="tree-desc">MACD/RSI/Stoch/ADX/Delta 5维投票 ≥ 4/6 ✅ → 继续</div>
+      <div class="tree-action">&lt;4 → 🔴 观望</div>
+    </div>
+    <div class="tree-step">
+      <div class="tree-num pass">4</div>
+      <div class="tree-name">EWO动量</div>
+      <div class="tree-desc">EWO方向与bias一致 ✅ → 继续</div>
+      <div class="tree-action">不一致 → 🔴 观望</div>
+    </div>
+    <div class="tree-step">
+      <div class="tree-num pass">5</div>
+      <div class="tree-name">PER</div>
+      <div class="tree-desc">非过热/过冷状态 ✅ → 放心交易</div>
+      <div class="tree-action">过热/过冷 → 🔴 减半</div>
+    </div>
+  </div>
+</div>
+
+<!-- FAQ -->
+<div class="section">
+  <h2>❓ 常见问题</h2>
+  <div class="faq">
+    <div class="faq-item">
+      <div class="faq-q">为什么有的股票查不到？</div>
+      <div class="faq-a">没有通过筛选漏斗的股票（ST/停牌/股价&lt;5/上市&lt;1年/市值不符/财务门控）不会出现在缓存中。个股查询会实时计算，慢一些。</div>
+    </div>
+    <div class="faq-item">
+      <div class="faq-q">换手率数据怎么来的？</div>
+      <div class="faq-a">来源于 tushare daily_basic.turnover_rate，单位是百分比（如 13.58 表示 13.58%）。条件：2%~15% 亮灯。之前出现过数据源切换导致换手率异常的情况（18.12%→实际13.58%），原因是 tushare 数据未出时走了兜底数据源。已修复日期回退逻辑。</div>
+    </div>
+    <div class="faq-item">
+      <div class="faq-q">RPS 百分位怎么算的？</div>
+      <div class="faq-a">通过 4 次快照（现在、250天前、125天前、50天前）计算全市场所有股票的加权涨幅（权重 63%/21%/16%），然后排百分位。覆盖 5300+ 只股票。</div>
+    </div>
+    <div class="faq-item">
+      <div class="faq-q">刷新要等多久？</div>
+      <div class="faq-a">3-5 分钟。主要是财务数据要逐只查（800只×2个接口，tushare限速480次/分）。现在异步后台跑，不影响使用，跑完自动更新。</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

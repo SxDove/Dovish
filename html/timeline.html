@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CANSLIM 时序说明</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, 'Microsoft YaHei', sans-serif; background: #0f172a; color: #e2e8f0; padding: 40px; }
+h1 { font-size: 24px; margin-bottom: 8px; }
+.sub { color: #94a3b8; margin-bottom: 30px; font-size: 14px; }
+
+/* 时间线 */
+.timeline { position: relative; padding-left: 30px; margin-bottom: 40px; }
+.timeline::before { content: ''; position: absolute; left: 10px; top: 0; bottom: 0; width: 2px; background: #334155; }
+.event { position: relative; margin-bottom: 24px; padding-left: 20px; }
+.event::before { content: ''; position: absolute; left: -26px; top: 6px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid; background: #0f172a; }
+.event.time-a::before { border-color: #22c55e; }
+.event.time-b::before { border-color: #f59e0b; }
+.event.time-c::before { border-color: #ef4444; }
+.event .label { font-size: 13px; color: #94a3b8; margin-bottom: 4px; }
+.event .title { font-size: 15px; font-weight: 600; }
+.event .desc { font-size: 13px; color: #94a3b8; margin-top: 2px; }
+.event .tag { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 4px; margin-left: 6px; }
+.tag.green { background: #166534; color: #86efac; }
+.tag.yellow { background: #854d0e; color: #fde68a; }
+.tag.red { background: #7f1d1d; color: #fca5a5; }
+.tag.blue { background: #1e3a5f; color: #93c5fd; }
+
+/* 卡片网格 */
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 30px; }
+.card { background: #1e293b; border-radius: 12px; padding: 20px; border: 1px solid #334155; }
+.card h3 { font-size: 14px; color: #94a3b8; margin-bottom: 12px; }
+.card .item { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #1e293b; font-size: 13px; }
+.card .item:last-child { border: none; }
+.card .ok { color: #22c55e; }
+.card .no { color: #ef4444; }
+.card .warn { color: #f59e0b; }
+
+/* 流程图 */
+.flow { background: #1e293b; border-radius: 12px; padding: 24px; border: 1px solid #334155; margin-bottom: 30px; }
+.flow-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.flow-box { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 10px 16px; font-size: 12px; text-align: center; min-width: 80px; }
+.flow-box.green { border-color: #22c55e; }
+.flow-box.red { border-color: #ef4444; }
+.flow-box.yellow { border-color: #f59e0b; }
+.flow-arrow { color: #475569; font-size: 16px; }
+.flow-note { font-size: 11px; color: #64748b; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<h1>📊 CANSLIM 数据时序图</h1>
+<p class="sub">数据源可用时间线 &amp; 计算流程说明</p>
+
+<div class="timeline">
+  <div class="event time-a">
+    <div class="label">09:30 - 15:00</div>
+    <div class="title">🟢 盘中交易时段 <span class="tag green">数据实时</span></div>
+    <div class="desc">tushare daily/daily_basic 实时可用，但当日数据收盘后才完整</div>
+  </div>
+  <div class="event time-b">
+    <div class="label">15:00 - 17:00</div>
+    <div class="title">🟡 收盘后结算 <span class="tag yellow">数据逐步发布</span></div>
+    <div class="desc">tushare 开始发布当日完整行情，通常在 16:00 后可用</div>
+  </div>
+  <div class="event time-c">
+    <div class="label">17:00 - 次日 09:30</div>
+    <div class="title">🔴 盘后/盘前 <span class="tag red">使用上一交易日数据</span></div>
+    <div class="desc">凌晨 00:00-09:30：今日日期已变，但今日行情未出 → 需回退</div>
+  </div>
+  <div class="event time-a">
+    <div class="label">全天</div>
+    <div class="title">🔵 财务数据 <span class="tag blue">延迟 1-3 个月</span></div>
+    <div class="desc">fina_indicator / income 数据按季披露，不依赖交易时段</div>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h3>📡 数据源状态</h3>
+    <div class="item"><span>tushare daily</span><span class="ok">✅ 可用</span></div>
+    <div class="item"><span>tushare daily_basic</span><span class="ok">✅ 可用</span></div>
+    <div class="item"><span>tushare fina_indicator</span><span class="ok">✅ 可用</span></div>
+    <div class="item"><span>tushare index_daily</span><span class="ok">✅ 可用</span></div>
+    <div class="item"><span>akshare (东方财富)</span><span class="warn">⚠️ 需要 Clash 代理</span></div>
+    <div class="item"><span>腾讯财经 (兜底)</span><span class="ok">✅ 无代理可用</span></div>
+  </div>
+  <div class="card">
+    <h3>🕐 关键时序问题</h3>
+    <div class="item"><span>凌晨 00:00 后日期变更</span><span class="no">❌ 今日数据未出</span></div>
+    <div class="item"><span>latest_trade_date 返回"今天"</span><span class="no">❌ 但数据不存在</span></div>
+    <div class="item"><span>_get_prev_trade_date 回退</span><span class="ok">✅ 已修复</span></div>
+    <div class="item"><span>RPS 4快照日期回退</span><span class="ok">✅ 已修复</span></div>
+    <div class="item"><span>腾讯兜底 ImportError</span><span class="ok">✅ 已修复</span></div>
+    <div class="item"><span>后台异步计算超时</span><span class="ok">✅ 已修复</span></div>
+  </div>
+</div>
+
+<div class="flow">
+  <h3 style="margin-bottom:16px;font-size:14px;color:#94a3b8;">🔄 点击"刷新"后的完整流程</h3>
+
+  <div class="flow-row">
+    <div class="flow-box">点击刷新</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-box yellow">GET /screen?force=true</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-box green">后台线程启动</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-box">返回 "computing"</div>
+  </div>
+  <div class="flow-note">HTTP 请求立即返回，不阻塞 ✅</div>
+
+  <div class="flow-row" style="margin-top:16px;">
+    <div class="flow-box">后台获取行情</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-box" id="step1">tushare daily_basic</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-box" id="step2">回退逻辑</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-box" id="step3">RPS 4快照</div>
+  </div>
+  <div class="flow-note" id="step1_note">今日数据未出 → 自动回退到上一交易日 ✅</div>
+
+  <div class="flow-row" style="margin-top:16px;">
+    <span class="flow-arrow">→</span>
+    <div class="flow-box yellow">财务数据并发</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-box yellow">K线形态</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-box green">7维度打分</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-box green">缓存写入</div>
+  </div>
+  <div class="flow-note">耗时约 3-5 分钟（主要是财务数据 API 慢）</div>
+
+  <div class="flow-row" style="margin-top:16px;">
+    <span class="flow-arrow">↻</span>
+    <div class="flow-box green">前端轮询 /status</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-box green">done=true</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-box green">GET /screen(无force)</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-box green">展示新数据</div>
+  </div>
+  <div class="flow-note">前端每 1.5s 轮询进度，计算完自动拉取 ✅</div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h3>🐛 已修复的 Bug</h3>
+    <div class="item"><span>HTTP 超时（5分钟）</span><span class="ok">✅ 异步后台</span></div>
+    <div class="item"><span>凌晨日期回退</span><span class="ok">✅ _get_prev_trade_date</span></div>
+    <div class="item"><span>腾讯兜底 ImportError</span><span class="ok">✅ 内置 _fetch_from_tencent</span></div>
+    <div class="item"><span>gain_from_low = NaN</span><span class="ok">✅ 补了字段</span></div>
+    <div class="item"><span>RPS=0.6 非百分位</span><span class="ok">✅ 全市场排名</span></div>
+    <div class="item"><span>个股查询无行业</span><span class="ok">✅ 加 industry 字段</span></div>
+    <div class="item"><span>返回列表重新计算</span><span class="ok">✅ 前端缓存列表</span></div>
+    <div class="item"><span>共振度 3/6 误判通过</span><span class="ok">✅ 改为不通过</span></div>
+  </div>
+  <div class="card">
+    <h3>🔧 待处理</h3>
+    <div class="item"><span>东方财富 API 限流</span><span class="warn">需要 Clash 代理</span></div>
+    <div class="item"><span>计算耗时 3-5 分钟</span><span class="warn">财务数据慢</span></div>
+    <div class="item"><span>EWO 数据不足返回中性</span><span class="ok">✅ 已修</span></div>
+  </div>
+</div>
+
+</body>
+</html>

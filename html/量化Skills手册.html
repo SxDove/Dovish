@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>量化交易 Skills 速查手册</title>
+    <style>
+        :root {
+            --bg: #0f1117;
+            --card-bg: #1a1d27;
+            --card-border: #2a2d3a;
+            --text: #e0e0e0;
+            --text-muted: #8b8fa3;
+            --accent-blue: #5b8af5;
+            --accent-green: #4ecb71;
+            --accent-orange: #f5a623;
+            --accent-purple: #a78bfa;
+            --accent-red: #ef6461;
+            --accent-cyan: #22d3ee;
+            --code-bg: #12141c;
+            --sidebar-width: 280px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.7;
+            display: flex;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            position: fixed;
+            left: 0; top: 0;
+            width: var(--sidebar-width);
+            height: 100vh;
+            background: #13151e;
+            border-right: 1px solid var(--card-border);
+            overflow-y: auto;
+            z-index: 100;
+            padding: 24px 0;
+        }
+
+        .sidebar-title {
+            font-size: 18px;
+            font-weight: 700;
+            color: #fff;
+            padding: 0 24px 16px;
+            border-bottom: 1px solid var(--card-border);
+            margin-bottom: 12px;
+        }
+
+        .sidebar-title span { color: var(--accent-cyan); }
+
+        .nav-section {
+            padding: 8px 24px 4px;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: var(--text-muted);
+            margin-top: 8px;
+        }
+
+        .nav-item {
+            display: block;
+            padding: 8px 24px;
+            color: var(--text);
+            text-decoration: none;
+            font-size: 14px;
+            transition: all 0.2s;
+            border-left: 3px solid transparent;
+        }
+
+        .nav-item:hover {
+            background: rgba(91, 138, 245, 0.08);
+            border-left-color: var(--accent-blue);
+        }
+
+        .nav-item .emoji { margin-right: 8px; }
+
+        /* Main */
+        .main {
+            margin-left: var(--sidebar-width);
+            flex: 1;
+            padding: 40px 48px;
+            max-width: 1100px;
+        }
+
+        /* Hero */
+        .hero {
+            text-align: center;
+            padding: 48px 0 40px;
+        }
+        .hero h1 {
+            font-size: 36px;
+            font-weight: 800;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue), var(--accent-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 12px;
+        }
+        .hero p {
+            color: var(--text-muted);
+            font-size: 16px;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        /* Skill Cards Grid */
+        .skills-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin: 32px 0 48px;
+        }
+
+        .skill-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: 24px;
+            transition: all 0.3s;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .skill-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 3px;
+        }
+
+        .skill-card[data-color="blue"]::before { background: var(--accent-blue); }
+        .skill-card[data-color="green"]::before { background: var(--accent-green); }
+        .skill-card[data-color="purple"]::before { background: var(--accent-purple); }
+        .skill-card[data-color="orange"]::before { background: var(--accent-orange); }
+
+        .skill-card:hover {
+            border-color: var(--accent-blue);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 32px rgba(91,138,245,0.12);
+        }
+
+        .skill-card h3 {
+            font-size: 20px;
+            margin-bottom: 6px;
+        }
+
+        .skill-card .version {
+            display: inline-block;
+            font-size: 11px;
+            background: rgba(91,138,245,0.15);
+            color: var(--accent-blue);
+            padding: 2px 8px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+
+        .skill-card p {
+            color: var(--text-muted);
+            font-size: 14px;
+            margin-bottom: 12px;
+        }
+
+        .skill-card .tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .skill-card .tag {
+            font-size: 11px;
+            padding: 3px 10px;
+            border-radius: 12px;
+            background: rgba(255,255,255,0.05);
+            color: var(--text-muted);
+        }
+
+        /* Sections */
+        .section {
+            margin-bottom: 56px;
+            scroll-margin-top: 24px;
+        }
+
+        .section-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 24px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        .section-header .icon {
+            width: 40px; height: 40px;
+            border-radius: 10px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 20px;
+        }
+
+        .section-header h2 {
+            font-size: 24px;
+            font-weight: 700;
+        }
+
+        .section-header .subtitle {
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+
+        /* Architecture */
+        .arch-diagram {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 24px;
+            overflow-x: auto;
+        }
+
+        .arch-layer {
+            display: flex;
+            align-items: stretch;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+
+        .arch-layer:last-child { margin-bottom: 0; }
+
+        .arch-label {
+            min-width: 80px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 600;
+            border-radius: 8px;
+            padding: 8px;
+            text-align: center;
+            flex-shrink: 0;
+        }
+
+        .arch-nodes {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+            flex: 1;
+        }
+
+        .arch-node {
+            background: rgba(255,255,255,0.04);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: 8px 14px;
+            font-size: 13px;
+            white-space: nowrap;
+        }
+
+        .arch-arrow {
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 18px;
+            margin: 4px 0 4px 80px;
+        }
+
+        /* Feature grid */
+        .feature-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .feature-item {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 18px;
+        }
+
+        .feature-item h4 {
+            font-size: 14px;
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .feature-item p {
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+
+        /* Code blocks */
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 18px 20px;
+            overflow-x: auto;
+            margin: 16px 0;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+
+        code {
+            font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', Menlo, monospace;
+        }
+
+        :not(pre) > code {
+            background: rgba(91,138,245,0.1);
+            color: var(--accent-blue);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+
+        .code-label {
+            display: inline-block;
+            font-size: 11px;
+            background: rgba(78,203,113,0.15);
+            color: var(--accent-green);
+            padding: 2px 8px;
+            border-radius: 4px;
+            margin-bottom: 8px;
+        }
+
+        /* Tables */
+        .table-wrap {
+            overflow-x: auto;
+            margin: 16px 0;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        th {
+            background: rgba(91,138,245,0.08);
+            text-align: left;
+            padding: 10px 14px;
+            font-weight: 600;
+            border-bottom: 1px solid var(--card-border);
+            white-space: nowrap;
+        }
+
+        td {
+            padding: 10px 14px;
+            border-bottom: 1px solid rgba(255,255,255,0.04);
+        }
+
+        tr:hover td { background: rgba(255,255,255,0.02); }
+
+        /* Badges */
+        .badge {
+            display: inline-block;
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-weight: 500;
+        }
+
+        .badge-free { background: rgba(78,203,113,0.12); color: var(--accent-green); }
+        .badge-key { background: rgba(245,166,35,0.12); color: var(--accent-orange); }
+        .badge-live { background: rgba(239,100,97,0.12); color: var(--accent-red); }
+        .badge-l2 { background: rgba(167,139,250,0.12); color: var(--accent-purple); }
+
+        /* FAQ */
+        .faq-item {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            margin-bottom: 12px;
+            overflow: hidden;
+        }
+
+        .faq-question {
+            padding: 14px 18px;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            user-select: none;
+        }
+
+        .faq-question:hover { background: rgba(255,255,255,0.02); }
+
+        .faq-question::after {
+            content: '+';
+            font-size: 18px;
+            color: var(--text-muted);
+            transition: transform 0.2s;
+        }
+
+        .faq-item.open .faq-question::after { transform: rotate(45deg); }
+
+        .faq-answer {
+            padding: 0 18px;
+            max-height: 0;
+            overflow: hidden;
+            transition: all 0.3s;
+            font-size: 14px;
+            color: var(--text-muted);
+        }
+
+        .faq-item.open .faq-answer {
+            padding: 0 18px 16px;
+            max-height: 500px;
+        }
+
+        /* Workflow */
+        .workflow {
+            display: flex;
+            align-items: center;
+            gap: 0;
+            margin: 20px 0;
+            flex-wrap: wrap;
+        }
+
+        .wf-step {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 12px 18px;
+            font-size: 13px;
+            text-align: center;
+            flex: 1;
+            min-width: 120px;
+        }
+
+        .wf-step strong { display: block; margin-bottom: 4px; }
+
+        .wf-arrow {
+            color: var(--accent-blue);
+            font-size: 20px;
+            padding: 0 6px;
+            flex-shrink: 0;
+        }
+
+        /* Note blocks */
+        .note {
+            background: rgba(245,166,35,0.06);
+            border-left: 3px solid var(--accent-orange);
+            border-radius: 0 8px 8px 0;
+            padding: 14px 18px;
+            margin: 16px 0;
+            font-size: 13px;
+        }
+
+        .note strong { color: var(--accent-orange); }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 16px;
+            border-bottom: 1px solid var(--card-border);
+            padding-bottom: 0;
+        }
+
+        .tab-btn {
+            padding: 8px 18px;
+            font-size: 13px;
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        .tab-btn:hover { color: var(--text); }
+        .tab-btn.active {
+            color: var(--accent-blue);
+            border-bottom-color: var(--accent-blue);
+        }
+
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* Strategy cards */
+        .strategy-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            margin: 16px 0;
+        }
+
+        .strategy-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 16px;
+        }
+
+        .strategy-card h4 {
+            font-size: 14px;
+            margin-bottom: 4px;
+        }
+
+        .strategy-card .desc {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+        }
+
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .sidebar { display: none; }
+            .main { margin-left: 0; padding: 24px; }
+            .skills-grid { grid-template-columns: 1fr; }
+            .feature-grid { grid-template-columns: 1fr 1fr; }
+            .strategy-grid { grid-template-columns: 1fr; }
+        }
+
+        @media (max-width: 640px) {
+            .feature-grid { grid-template-columns: 1fr; }
+            .workflow { flex-direction: column; }
+            .wf-arrow { transform: rotate(90deg); }
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--card-border); border-radius: 3px; }
+
+        /* Smooth scroll */
+        html { scroll-behavior: smooth; }
+    </style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<nav class="sidebar">
+    <div class="sidebar-title">量化 <span>Skills</span> 手册</div>
+
+    <div class="nav-section">概览</div>
+    <a class="nav-item" href="#overview"><span class="emoji">📊</span> Skills 总览</a>
+
+    <div class="nav-section">数据工具</div>
+    <a class="nav-item" href="#a-stock-data"><span class="emoji">📈</span> A股全栈数据 V2.1</a>
+    <a class="nav-item" href="#hhxg-market"><span class="emoji">📡</span> 恢恢量化数据</a>
+
+    <div class="nav-section">交易平台</div>
+    <a class="nav-item" href="#ptrade"><span class="emoji">🏦</span> Ptrade 平台 V1.2</a>
+    <a class="nav-item" href="#ptrade-skill"><span class="emoji">📋</span> Ptrade API 速查</a>
+
+    <div class="nav-section">使用指南</div>
+    <a class="nav-item" href="#usage"><span class="emoji">🚀</span> 快速上手</a>
+    <a class="nav-item" href="#workflows"><span class="emoji">🔗</span> 组合工作流</a>
+    <a class="nav-item" href="#faq"><span class="emoji">❓</span> 常见问题</a>
+</nav>
+
+<!-- Main Content -->
+<div class="main">
+
+    <!-- Hero -->
+    <div class="hero">
+        <h1>量化交易 Skills 速查手册</h1>
+        <p>4 个 Claude Code 量化技能，覆盖 A 股数据获取、行情分析、策略开发、实盘交易的完整链路</p>
+    </div>
+
+    <!-- Overview Cards -->
+    <div class="skills-grid" id="overview">
+        <a href="#a-stock-data" class="skill-card" data-color="blue" style="text-decoration:none;color:inherit;">
+            <h3>📈 A股全栈数据工具包</h3>
+            <span class="version">V2.1</span>
+            <p>6 层数据架构，21 个端点，覆盖行情/研报/信号/新闻/基础数据/公告</p>
+            <div class="tags">
+                <span class="tag">mootdx</span>
+                <span class="tag">akshare</span>
+                <span class="tag">iwencai</span>
+                <span class="tag">同花顺</span>
+                <span class="tag">百度股市通</span>
+            </div>
+        </a>
+        <a href="#hhxg-market" class="skill-card" data-color="green" style="text-decoration:none;color:inherit;">
+            <h3>📡 恢恢量化数据助手</h3>
+            <span class="version">零依赖</span>
+            <p>日报快照、A股日历、融资融券、实时快讯，零配置无需安装任何 Python 包</p>
+            <div class="tags">
+                <span class="tag">日报快照</span>
+                <span class="tag">连板天梯</span>
+                <span class="tag">融资融券</span>
+                <span class="tag">快讯</span>
+            </div>
+        </a>
+        <a href="#ptrade" class="skill-card" data-color="purple" style="text-decoration:none;color:inherit;">
+            <h3>🏦 Ptrade 恒生量化平台</h3>
+            <span class="version">V1.2.0</span>
+            <p>事件驱动 Python 策略框架，支持 A股/期货/可转债/融资融券/ETF</p>
+            <div class="tags">
+                <span class="tag">回测</span>
+                <span class="tag">实盘</span>
+                <span class="tag">Level2</span>
+                <span class="tag">Tick级</span>
+            </div>
+        </a>
+        <a href="#ptrade-skill" class="skill-card" data-color="orange" style="text-decoration:none;color:inherit;">
+            <h3>📋 Ptrade API 速查</h3>
+            <span class="version">快速参考</span>
+            <p>Ptrade API 精简版参考，含代码尾缀规范、财务数据字段、策略模板</p>
+            <div class="tags">
+                <span class="tag">API速查</span>
+                <span class="tag">策略模板</span>
+                <span class="tag">期货</span>
+                <span class="tag">两融</span>
+            </div>
+        </a>
+    </div>
+
+    <!-- ==================== a-stock-data ==================== -->
+    <div class="section" id="a-stock-data">
+        <div class="section-header">
+            <div class="icon" style="background:rgba(91,138,245,0.12);color:var(--accent-blue);">📈</div>
+            <div>
+                <h2>A股全栈数据工具包 V2.1</h2>
+                <div class="subtitle">6 层数据架构 · 21 个端点 · 全部实测可用</div>
+            </div>
+        </div>
+
+        <!-- Architecture -->
+        <h3 style="margin-bottom:16px;">数据架构总览</h3>
+        <div class="arch-diagram">
+            <div class="arch-layer">
+                <div class="arch-label" style="background:rgba(91,138,245,0.12);color:var(--accent-blue);">行情层</div>
+                <div class="arch-nodes">
+                    <div class="arch-node">mootdx — K线 + 五档盘口 + 逐笔成交 (TCP 7709)</div>
+                    <div class="arch-node">腾讯财经 — PE/PB/市值/换手率/涨跌停</div>
+                </div>
+            </div>
+            <div class="arch-arrow">▼</div>
+            <div class="arch-layer">
+                <div class="arch-label" style="background:rgba(78,203,113,0.12);color:var(--accent-green);">研报层</div>
+                <div class="arch-nodes">
+                    <div class="arch-node">东财 reportapi — 研报列表 + PDF下载</div>
+                    <div class="arch-node">同花顺 — 一致预期EPS</div>
+                    <div class="arch-node">iwencai — NL语义搜索</div>
+                </div>
+            </div>
+            <div class="arch-arrow">▼</div>
+            <div class="arch-layer">
+                <div class="arch-label" style="background:rgba(167,139,250,0.12);color:var(--accent-purple);">信号层</div>
+                <div class="arch-nodes">
+                    <div class="arch-node">同花顺热点 — 强势股+题材归因</div>
+                    <div class="arch-node">北向资金 — 分钟流向+自缓存</div>
+                    <div class="arch-node">百度股市通 — 概念板块+资金流向</div>
+                    <div class="arch-node">龙虎榜 — 席位+全市场</div>
+                    <div class="arch-node">限售解禁 — 历史解禁+预警</div>
+                    <div class="arch-node">行业对比 — 90行业涨跌排名</div>
+                </div>
+            </div>
+            <div class="arch-arrow">▼</div>
+            <div class="arch-layer">
+                <div class="arch-label" style="background:rgba(245,166,35,0.12);color:var(--accent-orange);">新闻层</div>
+                <div class="arch-nodes">
+                    <div class="arch-node">akshare 个股新闻 (东财)</div>
+                    <div class="arch-node">财联社快讯</div>
+                    <div class="arch-node">东财全球资讯</div>
+                </div>
+            </div>
+            <div class="arch-arrow">▼</div>
+            <div class="arch-layer">
+                <div class="arch-label" style="background:rgba(34,211,238,0.12);color:var(--accent-cyan);">基础数据</div>
+                <div class="arch-nodes">
+                    <div class="arch-node">mootdx 财务快照 (37字段)</div>
+                    <div class="arch-node">mootdx F10 (9大类文本)</div>
+                    <div class="arch-node">akshare 个股基本面</div>
+                </div>
+            </div>
+            <div class="arch-arrow">▼</div>
+            <div class="arch-layer">
+                <div class="arch-label" style="background:rgba(239,100,97,0.12);color:var(--accent-red);">公告层</div>
+                <div class="arch-nodes">
+                    <div class="arch-node">巨潮 cninfo — 公告全文</div>
+                    <div class="arch-node">mootdx F10 — 公告摘要</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Install -->
+        <h3>安装与配置</h3>
+        <pre><code># 安装 Python 依赖
+pip install mootdx akshare requests pandas stockstats
+
+# iwencai API Key（仅语义搜索需要，其他全部免费无需 key）
+export IWENCAI_API_KEY="your_key_here"
+
+# Skill 文件位置
+~/.claude/skills/a-stock-data/SKILL.md</code></pre>
+
+        <div class="note">
+            <strong>数据源优先级：</strong>行情走 mootdx+腾讯（不封IP），研报走 akshare+东财PDF，信号层走同花顺+百度直连接口（零鉴权）。只有 iwencai 需要 API Key。
+        </div>
+
+        <!-- Layer 1: 行情 -->
+        <h3>Layer 1: 行情层（实时，不封IP）</h3>
+
+        <div class="feature-grid">
+            <div class="feature-item">
+                <h4>🔵 mootdx K线</h4>
+                <p>TCP 二进制协议，连通达信服务器(7709)。支持日线/周线/月线/1分钟/5分钟/15分钟/30分钟/60分钟。</p>
+            </div>
+            <div class="feature-item">
+                <h4>🔵 实时报价</h4>
+                <p>46个字段，含五档盘口（bid1~bid5, ask1~ask5）、成交量/额、服务器时间。</p>
+            </div>
+            <div class="feature-item">
+                <h4>🔵 腾讯财经</h4>
+                <p>补充 PE(TTM)/PB/市值/换手率/涨跌停价/量比等估值字段，HTTP GET 不封IP。</p>
+            </div>
+        </div>
+
+        <span class="code-label">mootdx K线 + 实时报价</span>
+        <pre><code>from mootdx.quotes import Quotes
+
+client = Quotes.factory(market='std')
+
+# K线数据（category: 4=日线, 7=1分钟, 8=5分钟）
+klines = client.bars(symbol='688017', category=4, offset=10)
+
+# 实时报价（46个字段，含五档盘口）
+quotes = client.quotes(symbol=['688017', '300476'])
+
+# 逐笔成交（非交易时间返回空）
+trades = client.transaction(symbol='688017', date='20260502')</code></pre>
+
+        <span class="code-label">腾讯财经 PE/PB/市值</span>
+        <pre><code>import urllib.request
+
+def tencent_quote(codes: list[str]) -> dict:
+    """批量拉取腾讯财经实时行情"""
+    prefixed = []
+    for c in codes:
+        if c.startswith(("6", "9")):    prefixed.append(f"sh{c}")
+        elif c.startswith("8"):         prefixed.append(f"bj{c}")
+        else:                           prefixed.append(f"sz{c}")
+
+    url = "https://qt.gtimg.cn/q=" + ",".join(prefixed)
+    req = urllib.request.Request(url)
+    req.add_header("User-Agent", "Mozilla/5.0")
+    resp = urllib.request.urlopen(req, timeout=10)
+    data = resp.read().decode("gbk")  # 注意：GBK编码
+
+    # 解析返回 88 个字段，索引39=PE_TTM, 44=总市值, 46=PB, 47=涨停价
+    # ...详见完整代码
+    return result
+
+# 用法
+quotes = tencent_quote(["688017", "300476", "002463"])</code></pre>
+
+        <!-- Layer 2: 研报 -->
+        <h3>Layer 2: 研报层</h3>
+        <div class="feature-grid">
+            <div class="feature-item">
+                <h4>📄 东财研报 API</h4>
+                <p>研报列表 + PDF下载 + 评级 + 三年EPS预测。免费无key。</p>
+            </div>
+            <div class="feature-item">
+                <h4>📊 机构一致预期</h4>
+                <p>akshare 封装同花顺数据，获取机构一致预期 EPS。</p>
+            </div>
+            <div class="feature-item">
+                <h4>🔍 iwencai NL搜索</h4>
+                <p>唯一支持 NL 主题搜索的接口。如"人形机器人 行星滚柱丝杠"。</p>
+            </div>
+        </div>
+
+        <span class="code-label">东财研报 + 机构一致预期</span>
+        <pre><code>import akshare as ak
+import requests
+
+# 1. 东财研报列表（免费无key）
+reports = eastmoney_reports("688017")  # 详见完整代码
+for r in reports[:5]:
+    print(f"{r['publishDate'][:10]} | {r['orgSName']} | {r['title'][:60]}")
+
+# 2. 机构一致预期 EPS
+df = ak.stock_profit_forecast_ths(symbol="688017", indicator="预测年报每股收益")
+# 返回: 年度, 预测机构数, 最小值, 均值, 最大值
+
+# 3. iwencai NL语义搜索（需 API Key）
+articles = iwencai_search("人形机器人 行星滚柱丝杠 2026", channel="report", size=50)</code></pre>
+
+        <!-- Layer 3: 信号 -->
+        <h3>Layer 3: 信号层（V2.1 大幅扩展）</h3>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>端点</th>
+                        <th>功能</th>
+                        <th>数据源</th>
+                        <th>鉴权</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>同花顺热点</td>
+                        <td>当日强势股 + 题材归因 reason tags</td>
+                        <td>同花顺 HTTP</td>
+                        <td><span class="badge badge-free">零鉴权 73ms</span></td>
+                    </tr>
+                    <tr>
+                        <td>北向资金</td>
+                        <td>沪深股通分钟流向 + 本地自缓存历史</td>
+                        <td>同花顺 hsgtApi</td>
+                        <td><span class="badge badge-free">零鉴权</span></td>
+                    </tr>
+                    <tr>
+                        <td>概念板块</td>
+                        <td>行业/概念/地域三维分类</td>
+                        <td>百度股市通</td>
+                        <td><span class="badge badge-free">零鉴权</span></td>
+                    </tr>
+                    <tr>
+                        <td>个股资金流向</td>
+                        <td>分钟级主力/散户资金流向</td>
+                        <td>百度股市通</td>
+                        <td><span class="badge badge-free">零鉴权</span></td>
+                    </tr>
+                    <tr>
+                        <td>龙虎榜席位</td>
+                        <td>上榜记录 + 买卖席位 TOP5 + 机构动向</td>
+                        <td>akshare</td>
+                        <td><span class="badge badge-free">免费</span></td>
+                    </tr>
+                    <tr>
+                        <td>全市场龙虎榜</td>
+                        <td>每日所有上榜股票 + 净买额排名</td>
+                        <td>东财 datacenter</td>
+                        <td><span class="badge badge-free">免费</span></td>
+                    </tr>
+                    <tr>
+                        <td>限售解禁日历</td>
+                        <td>历史解禁 + 未来90天待解禁</td>
+                        <td>akshare</td>
+                        <td><span class="badge badge-free">免费</span></td>
+                    </tr>
+                    <tr>
+                        <td>行业横向对比</td>
+                        <td>同花顺90行业涨跌排名</td>
+                        <td>akshare</td>
+                        <td><span class="badge badge-free">免费</span></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <span class="code-label">同花顺热点 — 题材归因（核心价值）</span>
+        <pre><code>import requests, pandas as pd
+
+def ths_hot_reason(date=None):
+    """同花顺当日强势股归因，告诉你股票'为什么走强'"""
+    url = f"http://zx.10jqka.com.cn/event/api/getharden/date/{date}/..."
+    r = requests.get(url, headers={"User-Agent": "..."}, timeout=10)
+    df = pd.DataFrame(r.json().get("data", []))
+    # reason 字段 = 人工运营的题材标签，如"算力租赁+Token工厂+AI政务"
+    return df
+
+df = ths_hot_reason("2026-05-09")
+print(df[["代码", "名称", "涨幅%", "题材归因"]].head(10))</code></pre>
+
+        <span class="code-label">信号组合用法：题材热度 + 资金验证</span>
+        <pre><code># 1. 拉当日强势股 reason 并统计题材词频
+df_hot = ths_hot_reason()
+from collections import Counter
+all_tags = []
+for r in df_hot["题材归因"].dropna():
+    tags = [t.strip() for t in str(r).split("+") if t.strip()]
+    all_tags.extend(tags)
+cnt = Counter(all_tags)
+print("当日 TOP 10 题材热度:", cnt.most_common(10))
+
+# 2. 叠加北向资金 + 行业对比
+df_north = hsgt_realtime()       # 北向实时
+comp = industry_comparison(10)   # 行业排名</code></pre>
+
+        <!-- Valuation -->
+        <h3>估值计算公式</h3>
+        <div class="feature-grid">
+            <div class="feature-item">
+                <h4>📐 前向PE</h4>
+                <p><code>forward_pe = price / eps_forecast</code></p>
+                <p style="margin-top:4px;">当前股价 / 未来年度一致预期EPS</p>
+            </div>
+            <div class="feature-item">
+                <h4>⏱ PE消化时间</h4>
+                <p><code>years = log(current_pe/30) / log(1+cagr)</code></p>
+                <p style="margin-top:4px;">消化到 30x 需要多少年。&lt;2年合理, &gt;4年太贵</p>
+            </div>
+            <div class="feature-item">
+                <h4>📏 PEG</h4>
+                <p><code>peg = pe / (cagr * 100)</code></p>
+                <p style="margin-top:4px;">&lt;1便宜, 1-1.5合理, &gt;1.5贵</p>
+            </div>
+        </div>
+
+        <span class="code-label">完整估值流程（30秒单票）</span>
+        <pre><code># 流程 A: 单票完整估值
+result = full_valuation("688017")
+# 返回: name, price, mcap_yi, pe_ttm, pb, eps_cur, eps_next,
+#        pe_fwd, cagr_pct, peg, digest_years, analyst_count
+
+# 流程 B: 批量估值对比
+for code in ["688017", "300308", "300476", "002463"]:
+    r = full_valuation(code)
+    print(f"{r['name']}: PE_fwd={r['pe_fwd']}x PEG={r['peg']} 消化={r['digest_years']}年")</code></pre>
+
+        <span class="code-label">新标的快速调研（V2.1 增强版）</span>
+        <pre><code>code = "688017"
+
+# 1. 有无机构覆盖？
+forecast = ak.stock_profit_forecast_ths(symbol=code, indicator="预测年报每股收益")
+
+# 2. 实时估值
+quotes = tencent_quote([code])
+
+# 3. 概念板块归属
+blocks = baidu_concept_blocks(code)
+
+# 4. 资金流向
+flow = baidu_fund_flow_history(code)
+
+# 5. 龙虎榜
+dtb = dragon_tiger_board(code, "2026-05-12")
+
+# 6. 解禁预警
+lockup = lockup_expiry(code, "2026-05-12")</code></pre>
+    </div>
+
+    <!-- ==================== hhxg-market ==================== -->
+    <div class="section" id="hhxg-market">
+        <div class="section-header">
+            <div class="icon" style="background:rgba(78,203,113,0.12);color:var(--accent-green);">📡</div>
+            <div>
+                <h2>恢恢量化数据助手</h2>
+                <div class="subtitle">零配置 · 零依赖 · Python 3 标准库即可</div>
+            </div>
+        </div>
+
+        <div class="note">
+            <strong>核心理念：</strong>无需安装任何 Python 包，仅用 Python 3 标准库即可获取 A 股量化数据。数据源自 <a href="https://hhxg.top" style="color:var(--accent-green);">hhxg.top</a>。
+        </div>
+
+        <h3>模块一览</h3>
+        <div class="feature-grid">
+            <div class="feature-item">
+                <h4>📰 日报快照</h4>
+                <p><code>fetch_snapshot.py</code></p>
+                <p>赚钱效应、热门题材、连板天梯、游资龙虎榜、行业资金、焦点新闻</p>
+            </div>
+            <div class="feature-item">
+                <h4>📅 A股日历</h4>
+                <p><code>calendar.py</code></p>
+                <p>交易日查询、限售解禁、业绩预告、期货交割日</p>
+            </div>
+            <div class="feature-item">
+                <h4>💰 融资融券</h4>
+                <p><code>margin.py</code></p>
+                <p>近7日余额变化、净买入/净卖出排名</p>
+            </div>
+            <div class="feature-item">
+                <h4>⚡ 实时快讯</h4>
+                <p><code>news.py</code></p>
+                <p>财经快讯流，按时间倒序</p>
+            </div>
+        </div>
+
+        <h3>使用方法</h3>
+
+        <span class="code-label">1. 定位脚本目录</span>
+        <pre><code># 自动定位（兼容 Claude Code / OpenClaw）
+SKILL_DIR="$(dirname "$(find ~/.claude/skills ~/.openclaw/skills \
+  -name _common.py -path '*/hhxg-market/*' 2>/dev/null | head -1)")"</code></pre>
+
+        <span class="code-label">2. 日报快照</span>
+        <pre><code>python3 "$SKILL_DIR/fetch_snapshot.py"           # 完整快照
+python3 "$SKILL_DIR/fetch_snapshot.py" summary   # AI 一句话总结
+python3 "$SKILL_DIR/fetch_snapshot.py" market    # 赚钱效应
+python3 "$SKILL_DIR/fetch_snapshot.py" themes    # 热门题材
+python3 "$SKILL_DIR/fetch_snapshot.py" ladder    # 连板天梯
+python3 "$SKILL_DIR/fetch_snapshot.py" hotmoney  # 游资龙虎榜
+python3 "$SKILL_DIR/fetch_snapshot.py" sectors   # 行业资金
+python3 "$SKILL_DIR/fetch_snapshot.py" news      # 焦点新闻
+# 更新时间：交易日盘后约 20:00</code></pre>
+
+        <span class="code-label">3. A股日历</span>
+        <pre><code>python3 "$SKILL_DIR/calendar.py"                     # 本周事件汇总
+python3 "$SKILL_DIR/calendar.py" trading 2026-03-05  # 某天是否交易日
+python3 "$SKILL_DIR/calendar.py" unlock 2026-03      # 某月解禁
+python3 "$SKILL_DIR/calendar.py" earnings 2026-03    # 某月业绩预告
+python3 "$SKILL_DIR/calendar.py" delivery            # 全年交割日</code></pre>
+
+        <span class="code-label">4. 融资融券</span>
+        <pre><code>python3 "$SKILL_DIR/margin.py"            # 完整报告
+python3 "$SKILL_DIR/margin.py" overview   # 市场总览
+python3 "$SKILL_DIR/margin.py" top        # 净买入/净卖出 TOP</code></pre>
+
+        <span class="code-label">5. 实时快讯</span>
+        <pre><code>python3 "$SKILL_DIR/news.py"       # 最新 20 条
+python3 "$SKILL_DIR/news.py" 50    # 最新 50 条</code></pre>
+
+        <div class="note">
+            <strong>通用参数：</strong>所有脚本支持 <code>--json</code> 参数输出 JSON 原始数据。
+        </div>
+
+        <h3>触发关键词</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>关键词</th><th>调用模块</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>A股 / 股市 / 大盘 / 行情 / 今天涨跌</td><td>fetch_snapshot.py</td></tr>
+                    <tr><td>热门题材 / 连板 / 龙虎榜 / 赚钱效应</td><td>fetch_snapshot.py</td></tr>
+                    <tr><td>今天是交易日吗 / 明天开盘吗 / 交割日</td><td>calendar.py</td></tr>
+                    <tr><td>融资融券 / 两融 / 融资余额</td><td>margin.py</td></tr>
+                    <tr><td>最新快讯 / 财经新闻 / 实时新闻</td><td>news.py</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ==================== ptrade ==================== -->
+    <div class="section" id="ptrade">
+        <div class="section-header">
+            <div class="icon" style="background:rgba(167,139,250,0.12);color:var(--accent-purple);">🏦</div>
+            <div>
+                <h2>Ptrade 恒生量化交易平台 V1.2</h2>
+                <div class="subtitle">事件驱动 · 策略运行在券商服务器 · 低延迟执行</div>
+            </div>
+        </div>
+
+        <div class="note">
+            <strong>重要：</strong>需要券商开通 Ptrade 权限。策略运行在券商云端——无法访问外网，不能 pip 安装，仅可使用内置第三方库。
+        </div>
+
+        <h3>支持的市场和业务</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>类型</th><th>回测</th><th>实盘</th><th>单位</th><th>备注</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>普通股票</td><td>✅</td><td>✅</td><td>股</td><td>A股</td></tr>
+                    <tr><td>可转债</td><td>✅</td><td>✅</td><td>张</td><td>T+0</td></tr>
+                    <tr><td>融资融券</td><td>✅ (担保品)</td><td>✅</td><td>股</td><td>两融账户</td></tr>
+                    <tr><td>期货投机</td><td>✅</td><td>✅</td><td>手</td><td>T+0</td></tr>
+                    <tr><td>ETF基金</td><td>✅</td><td>✅</td><td>份</td><td>含申赎/套利</td></tr>
+                    <tr><td>国债逆回购</td><td>—</td><td>✅</td><td>份</td><td>盘后</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h3>策略生命周期（事件驱动）</h3>
+        <div class="workflow">
+            <div class="wf-step"><strong>initialize()</strong>启动时执行一次</div>
+            <div class="wf-arrow">→</div>
+            <div class="wf-step"><strong>before_trading_start()</strong>开盘前 8:30/9:10</div>
+            <div class="wf-arrow">→</div>
+            <div class="wf-step"><strong>handle_data()</strong>每根K线触发</div>
+            <div class="wf-arrow">→</div>
+            <div class="wf-step"><strong>after_trading_end()</strong>收盘后 15:30</div>
+        </div>
+
+        <span class="code-label">策略框架模板</span>
+        <pre><code>def initialize(context):
+    """启动时执行一次 — 设置股票池、基准、手续费"""
+    g.security = '600570.SS'
+    set_universe(g.security)
+    set_benchmark('000300.SS')
+    set_commission(PerTrade(buy_cost=0.0003, sell_cost=0.0013, unit='perValue', min_cost=5))
+
+def before_trading_start(context, data):
+    """开盘前准备（回测8:30/实盘9:10）"""
+    log.info('盘前准备')
+
+def handle_data(context, data):
+    """核心交易逻辑（日线每日一次/分钟线每分钟一次）"""
+    current_price = data[g.security]['close']
+    cash = context.portfolio.cash
+
+def tick_data(context, data):
+    """Tick级策略（仅实盘，每3秒触发）"""
+    for stock, d in data.items():
+        price = d['tick']['last_px']
+        # 必须使用 order_tick() 下单
+
+def after_trading_end(context, data):
+    """收盘后回调（15:30）"""
+    log.info('交易日结束')</code></pre>
+
+        <h3>核心数据函数</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>函数</th><th>用途</th><th>模式</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><code>get_history(count, freq, fields, ...)</code></td><td>最近N根K线</td><td>回测+实盘</td></tr>
+                    <tr><td><code>get_price(security, start_date, ...)</code></td><td>按日期范围查询</td><td>回测+实盘</td></tr>
+                    <tr><td><code>get_snapshot(stock)</code></td><td>实时行情快照</td><td><span class="badge badge-live">仅实盘</span></td></tr>
+                    <tr><td><code>get_gear_price(stock)</code></td><td>盘口深度（十档）</td><td><span class="badge badge-live">仅实盘</span></td></tr>
+                    <tr><td><code>get_fundamentals(stock, table, ...)</code></td><td>财务数据</td><td>回测+实盘</td></tr>
+                    <tr><td><code>get_individual_entrust(...)</code></td><td>L2逐笔委托</td><td><span class="badge badge-l2">需L2</span></td></tr>
+                    <tr><td><code>get_individual_transaction(...)</code></td><td>L2逐笔成交</td><td><span class="badge badge-l2">需L2</span></td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h3>交易函数</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>函数</th><th>说明</th><th>示例</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><code>order(stock, amount)</code></td><td>按数量买卖</td><td>+100买入, -500卖出</td></tr>
+                    <tr><td><code>order_target(stock, n)</code></td><td>调仓到目标数量</td><td>0清仓, 1000调到1000股</td></tr>
+                    <tr><td><code>order_value(stock, ¥)</code></td><td>按金额买入</td><td>100000元</td></tr>
+                    <tr><td><code>order_target_value(stock, ¥)</code></td><td>调仓到目标金额</td><td>200000元</td></tr>
+                    <tr><td><code>order_market(stock, n, type)</code></td><td>市价单</td><td>type: 0~5</td></tr>
+                    <tr><td><code>cancel_order(id)</code></td><td>撤单</td><td>—</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h3>内置策略示例</h3>
+        <div class="strategy-grid">
+            <div class="strategy-card">
+                <h4>📊 集合竞价追涨停</h4>
+                <div class="desc">9:23 检查是否涨停价，是则追入</div>
+                <pre style="margin:8px 0 0;padding:12px;font-size:12px;"><code>run_daily(context, aggregate_auction_func, time='9:23')</code></pre>
+            </div>
+            <div class="strategy-card">
+                <h4>📈 双均线策略</h4>
+                <div class="desc">MA5 上穿 MA20 买入，下穿卖出</div>
+                <pre style="margin:8px 0 0;padding:12px;font-size:12px;"><code>df = get_history(20, '1d', 'close', security)
+ma5 = df['close'][-5:].mean()
+ma20 = df['close'][-20:].mean()</code></pre>
+            </div>
+            <div class="strategy-card">
+                <h4>🔄 盘后逆回购+打新</h4>
+                <div class="desc">14:50自动逆回购，09:31一键打新</div>
+                <pre style="margin:8px 0 0;padding:12px;font-size:12px;"><code>run_daily(reverse_repo, time='14:50')
+run_daily(ipo_subscribe, time='09:31')</code></pre>
+            </div>
+            <div class="strategy-card">
+                <h4>⚡ Tick级大单跟踪</h4>
+                <div class="desc">分析逐笔大单，累计信号触发交易</div>
+                <pre style="margin:8px 0 0;padding:12px;font-size:12px;"><code>def tick_data(context, data):
+    trans = data[stock]['transcation']
+    # 分析大单方向 → 累计信号</code></pre>
+            </div>
+            <div class="strategy-card">
+                <h4>🎯 ETF溢价套利</h4>
+                <div class="desc">监控ETF溢价/折价，触发套利交易</div>
+                <pre style="margin:8px 0 0;padding:12px;font-size:12px;"><code>run_interval(check_premium, seconds=10)
+etf_basket_order(etf, 1, ...)</code></pre>
+            </div>
+            <div class="strategy-card">
+                <h4>📐 MACD+KDJ双信号</h4>
+                <div class="desc">MACD金叉+KDJ金叉+RSI正常 三重确认</div>
+                <pre style="margin:8px 0 0;padding:12px;font-size:12px;"><code>macd = get_MACD(stock)
+kdj = get_KDJ(stock)
+rsi = get_RSI(stock)</code></pre>
+            </div>
+        </div>
+
+        <h3>可转债 T+0 策略示例</h3>
+        <pre><code>def initialize(context):
+    g.intraday_profit = 0.003    # 目标利润 0.3%
+    g.stop_loss = -0.005         # 止损 -0.5%
+    g.max_hold_value = 100000    # 单券最大持仓
+    run_interval(context, intraday_trade, seconds=10)
+
+def intraday_trade(context):
+    for cb_code in g.cb_list[:5]:
+        snapshot = get_snapshot(cb_code)
+        price = snapshot[cb_code]['last_px']
+        position = get_position(cb_code)
+        if position.amount > 0:
+            pnl = (price - position.cost_basis) / position.cost_basis
+            if pnl >= g.intraday_profit:
+                order_target(cb_code, 0)  # 止盈
+            elif pnl <= g.stop_loss:
+                order_target(cb_code, 0)  # 止损</code></pre>
+    </div>
+
+    <!-- ==================== ptrade-skill ==================== -->
+    <div class="section" id="ptrade-skill">
+        <div class="section-header">
+            <div class="icon" style="background:rgba(245,166,35,0.12);color:var(--accent-orange);">📋</div>
+            <div>
+                <h2>Ptrade API 速查</h2>
+                <div class="subtitle">精简版 API 参考 · 代码尾缀规范 · 财务数据字段</div>
+            </div>
+        </div>
+
+        <h3>代码尾缀规范</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>市场</th><th>尾缀</th><th>示例</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>上海</td><td><code>.SS</code> 或 <code>.XSHG</code></td><td>600570.SS</td></tr>
+                    <tr><td>深圳</td><td><code>.SZ</code> 或 <code>.XSHE</code></td><td>000001.SZ</td></tr>
+                    <tr><td>指数</td><td><code>.XBHS</code></td><td>000300.XBHS</td></tr>
+                    <tr><td>中金所</td><td><code>.CCFX</code></td><td>IF2312.CCFX</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h3>财务数据表</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>表名</th><th>内容</th><th>常用字段</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><code>valuation</code></td><td>估值数据</td><td>pe_ratio, pb_ratio, market_cap</td></tr>
+                    <tr><td><code>balance_statement</code></td><td>资产负债表</td><td>total_assets, total_liabilities</td></tr>
+                    <tr><td><code>income_statement</code></td><td>利润表</td><td>revenue, net_profit</td></tr>
+                    <tr><td><code>cashflow_statement</code></td><td>现金流量表</td><td>operating_cash_flow</td></tr>
+                    <tr><td><code>growth_ability</code></td><td>成长能力</td><td>revenue_growth, profit_growth</td></tr>
+                    <tr><td><code>profit_ability</code></td><td>盈利能力</td><td>roe, roa, gross_margin</td></tr>
+                    <tr><td><code>eps</code></td><td>每股收益</td><td>eps, diluted_eps</td></tr>
+                    <tr><td><code>operating_ability</code></td><td>运营能力</td><td>inventory_turnover</td></tr>
+                    <tr><td><code>debt_paying_ability</code></td><td>偿债能力</td><td>current_ratio, quick_ratio</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <span class="code-label">常用代码片段</span>
+        <pre><code># 获取股票列表
+stocks = get_index_stocks('000300.XBHS')        # 沪深300
+stocks = get_Ashares()                           # 全部A股
+stocks = get_industry_stocks('A01000.XBHS')     # 行业
+
+# 持仓与账户
+position = get_position('600570.SS')
+amount = position.amount          # 持仓数量
+enable = position.enable_amount   # 可用数量
+cost = position.cost_basis        # 成本价
+cash = context.portfolio.cash     # 可用资金
+total = context.portfolio.portfolio_value  # 总资产
+
+# 涨跌停判断 (2触板涨停/1涨停/0正常/-1跌停/-2触板跌停)
+status = check_limit('600570.SS')
+
+# 技术指标
+macd = get_MACD('600570.SS', N1=12, N2=26, M=9)
+kdj = get_KDJ('600570.SS', N=9, M1=3, M2=3)
+rsi = get_RSI('600570.SS', N=14)
+
+# 通知
+send_email(context, subject='Signal', content='Buy 600570')
+send_qywx(context, msg='Buy signal triggered')  # 企业微信</code></pre>
+
+        <h3>ptrade vs ptrade-skill 区别</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>对比项</th><th>ptrade (V1.2)</th><th>ptrade-skill</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>定位</td><td>完整 API 文档 + 策略示例</td><td>精简速查 + 代码片段</td></tr>
+                    <tr><td>内容量</td><td>1163 行，6个策略示例 + 2个进阶</td><td>257 行，快速参考</td></tr>
+                    <tr><td>代码尾缀</td><td>.SS / .SZ</td><td>.SS / .SZ / .XBHS / .CCFX</td></tr>
+                    <tr><td>财务表</td><td>5 表</td><td>9 表（含 growth/profit/eps 等）</td></tr>
+                    <tr><td>价格精度</td><td>详细列出各资产类型</td><td>未列出</td></tr>
+                    <tr><td>推荐用途</td><td>学习、编写完整策略</td><td>快速查 API、确认参数</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ==================== Usage Guide ==================== -->
+    <div class="section" id="usage">
+        <div class="section-header">
+            <div class="icon" style="background:rgba(34,211,238,0.12);color:var(--accent-cyan);">🚀</div>
+            <div>
+                <h2>快速上手</h2>
+                <div class="subtitle">安装 · 激活 · 使用</div>
+            </div>
+        </div>
+
+        <h3>Step 1: 安装 Skills</h3>
+        <pre><code># Skills 已安装在以下目录，无需额外操作：
+~/.claude/skills/a-stock-data/SKILL.md     # A股全栈数据
+~/.claude/skills/hhxg-market/SKILL.md     # 恢恢量化
+~/.claude/skills/ptrade/SKILL.md          # Ptrade 完整版
+~/.claude/skills/ptrade-skill/SKILL.md    # Ptrade 速查版
+
+# 安装依赖（仅 a-stock-data 需要）
+pip install mootdx akshare requests pandas stockstats</code></pre>
+
+        <h3>Step 2: 在 Claude Code 中使用</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>你说什么</th><th>激活哪个 Skill</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>"查一下 688017 的估值"</td><td>a-stock-data</td></tr>
+                    <tr><td>"今天 A 股怎么样"</td><td>hhxg-market</td></tr>
+                    <tr><td>"写一个双均线策略"</td><td>ptrade</td></tr>
+                    <tr><td>"帮我写 Ptrade 代码"</td><td>ptrade + ptrade-skill</td></tr>
+                    <tr><td>"拉研报 / 机构预测 / 北向资金"</td><td>a-stock-data</td></tr>
+                    <tr><td>"融资融券数据 / 限售解禁"</td><td>hhxg-market + a-stock-data</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="note">
+            <strong>自动激活：</strong>将 SKILL.md 放入 <code>~/.claude/skills/</code> 目录后，Claude Code 会自动识别并在相关对话中激活。无需手动操作。
+        </div>
+    </div>
+
+    <!-- ==================== Workflows ==================== -->
+    <div class="section" id="workflows">
+        <div class="section-header">
+            <div class="icon" style="background:rgba(167,139,250,0.12);color:var(--accent-purple);">🔗</div>
+            <div>
+                <h2>组合工作流</h2>
+                <div class="subtitle">多 Skill 协作 · 端到端量化流程</div>
+            </div>
+        </div>
+
+        <h3>工作流 A: 策略研究 → 回测 → 实盘</h3>
+        <div class="workflow">
+            <div class="wf-step"><strong>a-stock-data</strong><br>研究标的<br>拉数据+估值</div>
+            <div class="wf-arrow">→</div>
+            <div class="wf-step"><strong>hhxg-market</strong><br>市场环境<br>赚钱效应+热点</div>
+            <div class="wf-arrow">→</div>
+            <div class="wf-step"><strong>ptrade</strong><br>编写策略<br>回测验证</div>
+            <div class="wf-arrow">→</div>
+            <div class="wf-step"><strong>ptrade 实盘</strong><br>部署运行<br>低延迟执行</div>
+        </div>
+
+        <h3>工作流 B: 每日复盘</h3>
+        <div class="workflow">
+            <div class="wf-step"><strong>hhxg-market</strong><br>盘后快照<br>赚钱效应+热点</div>
+            <div class="wf-arrow">→</div>
+            <div class="wf-step"><strong>a-stock-data</strong><br>龙虎榜+北向<br>资金流向分析</div>
+            <div class="wf-arrow">→</div>
+            <div class="wf-step"><strong>a-stock-data</strong><br>个股调研<br>估值+研报</div>
+        </div>
+
+        <h3>工作流 C: 选股 + 策略</h3>
+        <div class="workflow">
+            <div class="wf-step"><strong>hhxg-market</strong><br>连板天梯<br>题材热点</div>
+            <div class="wf-arrow">→</div>
+            <div class="wf-step"><strong>a-stock-data</strong><br>批量估值<br>PEG筛选</div>
+            <div class="wf-arrow">→</div>
+            <div class="wf-step"><strong>ptrade-skill</strong><br>快速编写<br>策略代码</div>
+        </div>
+    </div>
+
+    <!-- ==================== FAQ ==================== -->
+    <div class="section" id="faq">
+        <div class="section-header">
+            <div class="icon" style="background:rgba(239,100,97,0.12);color:var(--accent-red);">❓</div>
+            <div>
+                <h2>常见问题</h2>
+                <div class="subtitle">踩坑总结 · 已知问题 · 最佳实践</div>
+            </div>
+        </div>
+
+        <div class="faq-item" onclick="this.classList.toggle('open')">
+            <div class="faq-question">mootdx 和腾讯财经有什么区别？</div>
+            <div class="faq-answer">互补关系。mootdx = 交易层（价格+盘口+K线，TCP协议），腾讯 = 估值层（PE/PB/市值/换手率/涨跌停价，HTTP协议）。两者都不封IP。</div>
+        </div>
+        <div class="faq-item" onclick="this.classList.toggle('open')">
+            <div class="faq-question">腾讯 API 字段 43 是 PB 吗？</div>
+            <div class="faq-answer"><strong>不是！</strong> 43=振幅%，46=PB。网上很多教程写错了。PE_TTM 在索引 39，总市值在索引 44（单位亿），涨停价在索引 47。</div>
+        </div>
+        <div class="faq-item" onclick="this.classList.toggle('open')">
+            <div class="faq-question">iwencai 返回 401 怎么办？</div>
+            <div class="faq-answer">检查两点：(1) API Key 是否有效 (2) 是否携带了 X-Claw-* Headers。SkillHub 2.0 后必须带 X-Claw Headers，否则一律 401。</div>
+        </div>
+        <div class="faq-item" onclick="this.classList.toggle('open')">
+            <div class="faq-question">北向资金历史数据为什么只有最近几天？</div>
+            <div class="faq-answer">V2.1 改为本地自缓存模式。eastmoney 全系北向数据自 2024-08 起断供（净买额字段返回 NaN/0）。每次调用实时 API 后自动写入本地 CSV，历史越跑越丰富。</div>
+        </div>
+        <div class="faq-item" onclick="this.classList.toggle('open')">
+            <div class="faq-question">百度股市通 ResultCode 有时是 0 有时是 "0"？</div>
+            <div class="faq-answer">已知坑。ResultCode 返回类型不稳定——有时 int，有时 string。代码里必须用 <code>str(d.get("ResultCode", -1)) != "0"</code> 统一比较。</div>
+        </div>
+        <div class="faq-item" onclick="this.classList.toggle('open')">
+            <div class="faq-question">akshare 报 ConnectionError / 超时？</div>
+            <div class="faq-answer">同花顺和东财有反爬，加 <code>time.sleep(1~3)</code> 再重试。mootdx 和腾讯不受影响。</div>
+        </div>
+        <div class="faq-item" onclick="this.classList.toggle('open')">
+            <div class="faq-question">不用 Claude Code，能用这些 Skills 吗？</div>
+            <div class="faq-answer">能。SKILL.md 本质是 Markdown + 内嵌 Python 代码。Codex、OpenClaw 或任何 AI 编程助手都能读取。你也可以直接把 Python 代码段复制出来在自己的脚本里跑。</div>
+        </div>
+        <div class="faq-item" onclick="this.classList.toggle('open')">
+            <div class="faq-question">Ptrade 策略能用 pip 安装第三方库吗？</div>
+            <div class="faq-answer"><strong>不能。</strong>策略运行在券商内网服务器，无法访问外网。内置第三方库包括 pandas, numpy, talib, scipy, sklearn 等，一般够用。</div>
+        </div>
+        <div class="faq-item" onclick="this.classList.toggle('open')">
+            <div class="faq-question">Ptrade 回测和实盘代码需要改动吗？</div>
+            <div class="faq-answer">同一份代码，无需改动。set_commission/set_slippage 只在回测生效，实盘自动忽略。注意：get_snapshot/get_gear_price 等实时函数仅实盘可用。</div>
+        </div>
+        <div class="faq-item" onclick="this.classList.toggle('open')">
+            <div class="faq-question">龙虎榜 ST 股为什么上榜频率高？</div>
+            <div class="faq-answer">ST 股涨跌停限制 5%（正常股 10%，科创板 20%），触发"连续三日偏离值累计达12%"的概率更高。科创板则相反，20% 涨跌停不容易触发龙虎榜。</div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <div style="text-align:center;padding:40px 0 24px;border-top:1px solid var(--card-border);margin-top:48px;color:var(--text-muted);font-size:13px;">
+        <p>量化交易 Skills 速查手册 · 数据更新于 2026-05-17</p>
+        <p style="margin-top:4px;">
+            <a href="https://github.com/simonlin1212/a-stock-data" style="color:var(--accent-blue);text-decoration:none;">a-stock-data</a>
+            &nbsp;·&nbsp;
+            <a href="https://hhxg.top" style="color:var(--accent-green);text-decoration:none;">恢恢量化</a>
+            &nbsp;·&nbsp;
+            <a href="https://ptradeapi.com" style="color:var(--accent-purple);text-decoration:none;">Ptrade API</a>
+        </p>
+    </div>
+</div>
+
+<script>
+    // FAQ toggle handled via onclick in HTML
+
+    // Active sidebar highlight on scroll
+    const sections = document.querySelectorAll('.section[id]');
+    const navItems = document.querySelectorAll('.nav-item');
+
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                navItems.forEach(item => {
+                    item.style.borderLeftColor = 'transparent';
+                    item.style.background = 'none';
+                    if (item.getAttribute('href') === '#' + entry.target.id) {
+                        item.style.borderLeftColor = 'var(--accent-blue)';
+                        item.style.background = 'rgba(91, 138, 245, 0.08)';
+                    }
+                });
+            }
+        });
+    }, { threshold: 0.2, rootMargin: '-10% 0px -60% 0px' });
+
+    sections.forEach(section => observer.observe(section));
+</script>
+
+</body>
+</html>

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CANSLIM 系统架构 · 思维导图</title>
+<script src="https://cdn.jsdelivr.net/npm/markmap-autoloader@0.17"></script>
+<style>
+  body { margin: 0; background: #f8fafc; }
+  .markmap { width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<div class="markmap">
+
+# CANSLIM 全市场选股系统 v2.0
+
+## 1️⃣ 数据源层
+### 主: tushare Pro
+- `daily_basic`: 全市场行情（市值/换手率/PE）
+- `daily(trade_date)`: 按日期全市场快照（4次→RPS）
+- `daily(ts_code)`: 个股日线（N维度52周高）
+- `fina_indicator(profit_dedt,roe,q_profit_yoy)`: 财务指标（C+A）
+- `income(n_income_attr_p)`: 归母净利润（A维度CAGR）
+- `index_daily(000300.SH)`: 沪深300指数（M维度）
+- `trade_cal`: 交易日历
+- `stock_basic`: 股票列表/上市日期
+
+### 备1: akshare
+- `stock_zh_a_spot_em()` → 实时行情
+- `stock_zh_a_hist()` → 历史K线
+- `stock_profit_sheet_by_quarterly_em()` → 利润表
+- `stock_financial_abstract()` → ROE
+- `stock_zh_index_daily()` → 指数
+- `stock_news_em()` → 个股新闻（保留，tushare无新闻）
+
+### 备2: 腾讯财经
+- `qt.gtimg.cn` → 实时行情（纯文本/低延迟）
+
+## 2️⃣ 管道（优化后）
+
+### Step 0: 限速器
+- 令牌桶 480次/分钟
+- 预填 470 个时间戳 → 冷启动不暴击
+
+### Step 1: 行情获取（6次API → ~2s）
+- `daily_basic(today)` → 全市场行情
+- `daily(today)` × 4 → RPS快照（今天/250d/125d/50d）
+- `stock_basic` → 上市日期
+- `trade_cal` → 交易日历
+- 输出: ~5500只
+
+### Step 2: 多级过滤（本地 → ~0s）
+- ❌ ST/退市/停牌
+- ❌ 科创板(68开头)/创业板(30开头)
+- ❌ 股价 < 5元
+- ❌ 上市 < 1年
+- ❌ 流通市值 < 50亿 或 > 500亿
+- 输出: ~1700只
+
+### Step 3: RPS（4次API → ~1s）
+- IBD三窗口加权: 250d×63% + 125d×21% + 50d×16%
+- 全市场 ~5300只排名（非仅候选池）
+- ❌ RPS < 50 → 剔除
+- 输出: ~850只
+
+### Step 4: 快速预筛（本地 → ~0s）
+- S + I + L 快速分
+- ❌ quick ≤ 0 → 跳过财务
+- 输出: ~650只
+
+### Step 5: 财务数据
+- `fina_indicator(roe,profit_dedt,q_profit_yoy)` × 650次
+- `income(n_income_attr_p)` × 650次
+- C维度: `q_profit_yoy` 直接取（tushare算好）
+- A维度: ROE（年报1231） + CAGR（3~5年）
+- ❌ CAGR不足3年数据 → 跳过
+- 总计: 1300次API → ~3min
+
+### Step 6: K线形态（650次API → ~1.5min）
+- N维度: 仅"接近52周新高"
+- `near_high_ratio = 当前价 / 250日最高收盘价`
+- ✅ ≥ 0.85(距高点≤15%)
+- 无杯柄/平台检测（A股少见，已移除）
+
+### Step 7: M维度 + 打分（1次API → ~0s）
+- `index_daily(000300.SH)` → 沪深300 > 200MA
+- 七维度逐只打分 → 排序 Top20
+
+## 3️⃣ 七维度详解
+
+### C 盈利增速
+- **条件**: 当季扣非净利润同比 ≥ 25%
+- **数据**: `fina_indicator.q_profit_yoy`（tushare直接提供）
+- **原文**: "最近这个季度的扣非净利润增速比去年同期高25%"
+
+### A 长期价值
+- **条件**: 年报ROE ≥ 17% **且** 近3~5年净利润CAGR ≥ 25%
+- **数据**: `fina_indicator.roe`(年报) + `income.n_income_attr_p`(CAGR)
+- **顺序**: 先看3年增速再看ROE
+- **原文**: "年均利润增速稳定在25%以上，同时ROE超过17%"
+
+### N 形态突破
+- **条件**: 当前价 / 250日最高收盘价 ≥ 0.85
+- **数据**: `daily(close)` → 最近250天收盘价数组
+- **简化**: 去掉了杯柄/平台突破检测
+- **原文**: "要买那些创52周新高的公司"
+
+### S 流通市值
+- **条件**: 流通市值 50亿 ~ 500亿
+- **数据**: `daily_basic.circ_mv`
+- **注意**: 用流通市值非总市值
+
+### L 相对强度（RPS）
+- **条件**: RPS ≥ 80（全市场前20%）
+- **算法**: IBD三窗口加权
+  - 250日×63% + 125日×21% + 50日×16%
+- **排名**: 全市场 ~5300只
+- **原文**: "RPS全称Relative Price Strength"
+
+### I 机构关注
+- **条件**: 日换手率 2% ~ 15%
+- **数据**: `daily_basic.turnover_rate`
+- **简化**: 用换手率代理，而非真实机构持仓
+
+### M 市场大势
+- **条件**: 沪深300指数 > 200日均线
+- **数据**: `index_daily(000300.SH)` 最近400天
+- **原文**: "四分之三的公司会跟着大势走"
+
+## 4️⃣ 缓存策略
+
+### 感知交易时段
+| 时段 | 行为 |
+|:----|:------|
+| 盘中（9:30~15:00） | 不触发扫描，显示最近缓存 |
+| 收盘后（15:00后） | 允许刷新，一天只算一次 |
+| 周末/节假日 | `market_today` = 最近交易日 |
+
+### 缓存规则
+- 文件名: `canslim_{日期}.json`
+- 一天只算一次，同日内不重算
+- 无缓存时返回3天内最近结果
+- 过期（3天）自动删除
+
+## 5️⃣ API 总览
+
+### 数据代理
+- `POST /api/tushare/call` — 调用tushare API
+- `POST /api/akshare/call` — 调用akshare
+- `GET  /api/tushare/apis` — 列出tushare接口
+
+### CANSLIM
+- `GET  /api/canslim/screen` — 全市场扫描
+- `GET  /api/canslim/progress` — 扫描进度
+- `GET  /api/canslim/dates` — 缓存日期列表
+
+### 看板
+- `GET  /api/pool/gnn-propagation` — GNN传导分析
+- `GET  /api/pool/hot` — 热门龙头
+
+### 新闻
+- `GET  /api/news/search` — 个股新闻（akshare东方财富）
+
+## 6️⃣ 性能数据
+
+### API 次数对比
+| 步骤 | 优化前 | 优化后 | 节省 |
+|:----|:-----:|:-----:|:----:|
+| RPS | 1700次逐只 | 4次快照 | **-99.8%** |
+| 财务 | 5100次(1700×3) | 1300次(650×2) | **-75%** |
+| 形态 | 1700次 | 650次 | **-62%** |
+| 总API | ~7100次 | ~1950次 | **-73%** |
+
+### 预计耗时
+- 首次扫描: ~5-6分钟（限速480次/分）
+- 缓存命中: **毫秒级**
+- 一天只触发一次
+
+## 7️⃣ 与PTrade版差异
+
+### ✅ 已对齐
+- 全市场RPS排名（不限500只）
+- 全覆盖评分
+- C维度: q_profit_yoy同比对齐
+- A维度: 年报ROE + 净利润CAGR
+- N维度: 接近新高
+- 流通市值（非总市值）
+- 停牌/股价/上市时长过滤
+- (score, RPS)双键排序
+
+### ✅ 合理差异
+- 杯柄/平台检测 → 移除（A股少见）
+- 调仓执行 → 不需要（API筛选器）
+- 机构持仓I → 换手率代理
+- TOP_N = 20（PTrade=8）
+</div>
+</body>
+</html>
