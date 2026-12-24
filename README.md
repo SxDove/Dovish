@@ -1,0 +1,37 @@
+# Dovish 量化研究平台
+
+Dovish 是一个由 Next.js 前端和 FastAPI 后端组成的 A 股量化分析与策略研究项目。应用代码、研究报告、运行数据和个人资料按用途分区保存。
+
+## 从这里开始
+
+- 日常启动：运行根目录的 `start.bat`，前端地址为 `http://localhost:3000`，后端文档为 `http://127.0.0.1:8000/docs`。
+- 新机器部署：阅读 [docs/SETUP.md](docs/SETUP.md)。
+- 浏览全部目录：打开 `docs/项目目录.html`。该页面由 `tools/build_project_catalog.py` 根据当前文件生成。
+- 查看整理记录：阅读 `docs/整理记录-20261224.md`。
+
+## 目录职责
+
+| 目录 | 职责 |
+| --- | --- |
+| `frontend/` | Next.js 16、React 19、TypeScript、ECharts 页面与应用内 API 路由 |
+| `backend/` | FastAPI 服务、行情数据源、筛选与量化计算服务 |
+| `research/` | PTrade/聚宽策略、专题研究、回测脚本、导出报告与 API 摘录 |
+| `docs/` | 部署文档、架构图、速查资料、清理记录与可视化目录 |
+| `tools/` | 当前使用的因子校验与行业数据辅助脚本 |
+| `personal/` | 408/考研资料、营养与中医表生成器、简历资料；不参与应用运行 |
+| `archive/` | 旧源码备份、历史设计草稿和冗余内容；仅用于追溯 |
+
+## 数据与配置边界
+
+- `backend/data/cache/` 保存按需生成的 JSON 缓存，可安全重建，已从 Git 忽略。
+- 东方财富 Cookie 位于 `backend/data/private/eastmoney_cookies.txt`，已被忽略，不应提交或外传。
+- `backend/app/api/industry_chain.py` 与 `tools/ths_industries.py` 不再保存硬编码 Cookie，使用同花顺相关功能前需设置环境变量 `THS_COOKIE`。
+- `frontend/node_modules/`、`frontend/.next/`、`backend/.venv/` 及本地工具目录属于环境产物，不纳入目录导航的默认视图。
+
+## 重新生成目录页
+
+```powershell
+python tools/build_project_catalog.py
+```
+
+脚本只扫描当前工作区并重写 `docs/项目目录.html`。

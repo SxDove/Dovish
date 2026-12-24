@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>咕咕嘎嘎 3.0 — 设计文档</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --surface2: #1a1a24;
+    --border: #22222e;
+    --border-hover: #33334a;
+    --text: #e4e4ed;
+    --text2: #9999aa;
+    --text3: #666677;
+    --blue: #4b8bff;
+    --blue-bg: rgba(75,139,255,.12);
+    --purple: #9b7bfa;
+    --purple-bg: rgba(155,123,250,.12);
+    --green: #3bc98a;
+    --green-bg: rgba(59,201,138,.12);
+    --orange: #f7a04a;
+    --orange-bg: rgba(247,160,74,.12);
+    --red: #f56b6b;
+    --red-bg: rgba(245,107,107,.12);
+    --gold: #f0c040;
+    --gold-bg: rgba(240,192,64,.12);
+  }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.8;
+    overflow-x: hidden;
+  }
+  .bg-glow {
+    position: fixed; top: -50%; left: -20%; width: 140%; height: 140%;
+    background:
+      radial-gradient(ellipse at 25% 20%, rgba(75,139,255,.06) 0%, transparent 55%),
+      radial-gradient(ellipse at 70% 30%, rgba(155,123,250,.05) 0%, transparent 50%),
+      radial-gradient(ellipse at 50% 80%, rgba(59,201,138,.04) 0%, transparent 50%);
+    pointer-events: none; z-index: 0;
+  }
+  .container { max-width: 1060px; margin: 0 auto; padding: 0 28px; position: relative; z-index: 1; }
+
+  /* ====== Hero ====== */
+  .hero {
+    padding: 90px 0 60px; text-align: center;
+    background: linear-gradient(180deg, rgba(75,139,255,.05) 0%, transparent 100%);
+    border-bottom: 1px solid var(--border);
+  }
+  .hero-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 16px; border-radius: 20px;
+    background: var(--blue-bg); border: 1px solid rgba(75,139,255,.25);
+    font-size: 12px; font-weight: 600; color: var(--blue); letter-spacing: .4px; margin-bottom: 24px;
+  }
+  .hero h1 { font-size: 44px; font-weight: 800; letter-spacing: -1px; }
+  .hero h1 .grad {
+    background: linear-gradient(90deg, var(--blue), var(--purple), var(--green));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .hero .sub { color: var(--text2); font-size: 15px; margin-top: 14px; max-width: 700px; margin-left: auto; margin-right: auto; }
+  .hero .tags { margin-top: 22px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .tag {
+    font-size: 12px; font-weight: 600; padding: 5px 14px; border-radius: 16px;
+    border: 1px solid var(--border); color: var(--text2); background: var(--surface);
+  }
+  .tag.b { color: var(--blue); border-color: rgba(75,139,255,.35); background: var(--blue-bg); }
+  .tag.g { color: var(--green); border-color: rgba(59,201,138,.35); background: var(--green-bg); }
+  .tag.o { color: var(--orange); border-color: rgba(247,160,74,.35); background: var(--orange-bg); }
+
+  /* ====== Section ====== */
+  section { padding: 64px 0; border-bottom: 1px solid var(--border); }
+  .sec-label { font-size: 12px; font-weight: 700; letter-spacing: 2px; color: var(--text3); text-transform: uppercase; }
+  h2 { font-size: 28px; font-weight: 800; margin-top: 8px; letter-spacing: -0.5px; }
+  h2 .num { color: var(--blue); }
+  h3 { font-size: 18px; font-weight: 700; margin: 34px 0 14px; color: var(--text); }
+  h3::before { content: ''; display: inline-block; width: 4px; height: 16px; background: var(--blue); border-radius: 2px; margin-right: 10px; vertical-align: -2px; }
+  p { color: var(--text2); margin: 10px 0; font-size: 14.5px; }
+  .lead { color: var(--text); font-size: 15.5px; }
+
+  /* ====== Flow diagram ====== */
+  .flow { margin: 28px 0; }
+  .flow-box {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px 18px; text-align: center; font-size: 13.5px; font-weight: 600;
+  }
+  .flow-box.blue { border-color: rgba(75,139,255,.4); color: var(--blue); background: var(--blue-bg); }
+  .flow-box.red { border-color: rgba(245,107,107,.4); color: var(--red); background: var(--red-bg); }
+  .flow-box.green { border-color: rgba(59,201,138,.4); color: var(--green); background: var(--green-bg); }
+  .flow-box.gold { border-color: rgba(240,192,64,.4); color: var(--gold); background: var(--gold-bg); }
+  .flow-box .small { display: block; font-size: 11.5px; font-weight: 400; color: var(--text3); margin-top: 2px; }
+  .flow-row { display: grid; gap: 12px; margin: 12px 0; }
+  .flow-arrow { text-align: center; color: var(--text3); font-size: 13px; line-height: 1; }
+
+  /* ====== Table ====== */
+  .tbl-wrap { overflow-x: auto; margin: 16px 0; border-radius: 10px; border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; background: var(--surface); }
+  th {
+    background: var(--surface2); color: var(--text); font-weight: 700; text-align: left;
+    padding: 11px 14px; font-size: 12.5px; letter-spacing: .3px; white-space: nowrap;
+  }
+  td { padding: 10px 14px; border-top: 1px solid var(--border); color: var(--text2); vertical-align: top; }
+  tr:hover td { background: rgba(255,255,255,.015); }
+  td b { color: var(--text); }
+  code {
+    font-family: 'JetBrains Mono', monospace; font-size: 12.5px;
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 5px;
+    padding: 1.5px 7px; color: var(--gold);
+  }
+  .tag-inline {
+    display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 10px; margin-right: 4px;
+  }
+  .t-red { color: var(--red); background: var(--red-bg); }
+  .t-green { color: var(--green); background: var(--green-bg); }
+  .t-gold { color: var(--gold); background: var(--gold-bg); }
+  .t-blue { color: var(--blue); background: var(--blue-bg); }
+
+  /* ====== Code block ====== */
+  pre {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 18px 20px; font-family: 'JetBrains Mono', monospace; font-size: 13px;
+    overflow-x: auto; color: var(--text); line-height: 1.7; margin: 16px 0;
+  }
+  pre .c { color: var(--text3); }
+  pre .k { color: var(--purple); }
+  pre .n { color: var(--gold); }
+
+  /* ====== Cards ====== */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 18px 0; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px;
+  }
+  .card h4 { font-size: 14px; font-weight: 700; margin-bottom: 8px; }
+  .card p { font-size: 13px; margin: 5px 0; }
+
+  /* ====== Callout ====== */
+  .note {
+    border-left: 3px solid var(--blue); background: var(--blue-bg); border-radius: 0 8px 8px 0;
+    padding: 12px 16px; margin: 16px 0; font-size: 13.5px; color: var(--text2);
+  }
+  .note.warn { border-left-color: var(--orange); background: var(--orange-bg); }
+  .note b { color: var(--text); }
+
+  footer { padding: 40px 0 60px; text-align: center; color: var(--text3); font-size: 13px; }
+
+  @media (max-width: 700px) {
+    .hero h1 { font-size: 32px; }
+    .flow-row { grid-template-columns: 1fr !important; }
+  }
+</style>
+</head>
+<body>
+<div class="bg-glow"></div>
+
+<!-- ==================== HERO ==================== -->
+<div class="hero">
+  <div class="container">
+    <div class="hero-badge">DESIGN · v3.0</div>
+    <h1>咕咕嘎嘎 <span class="grad">3.0</span> — 形态独立开关 × 池子按形态分流</h1>
+    <p class="sub"><b style="color:var(--green)">美人肩</b>（开关：<span style="color:var(--red)">当前关</span>）：三态通用，正常/震荡=全池、走弱=海外池<br><b style="color:var(--gold)">二浪反弹</b>（开关：<span style="color:var(--green)">当前开</span>）：<b>仅走弱期</b>运行，用全池；均 <b>+ 5日下跌企稳收阳</b>，持仓统一3只×1/3</p>
+    <div class="tags">
+      <span class="tag b">基底：咕咕嘎嘎2.2</span>
+      <span class="tag g">6指数法（09:40判市）</span>
+      <span class="tag g">均线角度斜率</span>
+      <span class="tag o">持仓监控止损</span>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 01 总框架 ==================== -->
+<section>
+  <div class="container">
+    <div class="sec-label">01 · Overview</div>
+    <h2><span class="num">总框架</span></h2>
+    <p class="lead">只买"中期趋势向上 + 刚回调完起步"的标的：<b>美人肩</b>（10日斜率向上+20日在增长）跑三态、走弱期用海外池防守；<b>二浪反弹</b>（20日斜率为正+深回调）只在走弱期用全池抄底；两形态<b>独立开关</b>（当前测试反弹：美人肩关、反弹开）。</p>
+
+    <div class="flow" style="margin-top:26px">
+      <div class="flow-box blue" style="max-width:520px;margin:0 auto">09:40 6指数法判市（走弱/正常/震荡，全日有效）
+        <span class="small">池子按形态分流：正常/震荡=全池+美人肩；走弱=海外池美人肩 ∥ 全池二浪反弹（按各自开关）</span>
+      </div>
+      <div class="flow-arrow">▼</div>
+      <div class="flow-box green" style="max-width:520px;margin:0 auto">13:10 选股（三态条件统一）
+        <span class="small">买入条件（美人肩 A10↑+A20增长 ∥ 二浪 A20&gt;0+深回调，均 + 5日斜率下跌后企稳收阳）→ 硬过滤 → 动量分排序 → 空位买入：满仓不动，有空位才补足（统一3只×1/3）</span>
+      </div>
+      <div class="flow-arrow">▼</div>
+      <div class="flow-box red" style="max-width:520px;margin:0 auto">盘中持仓监控（次日生效，当日买入不卖）
+        <span class="small">暴涨卖 / A5&gt;45°滞涨卖(仅盈利) / 累计止盈30% / 动态ATR+移动止损 → 卖出补位（当日卖出禁止买回）</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 02 市场状态 ==================== -->
+<section>
+  <div class="container">
+    <div class="sec-label">02 · Market</div>
+    <h2><span class="num">市场状态</span> — 6指数法（只影响止损参数）</h2>
+    <div class="tbl-wrap">
+      <table>
+        <tr><th style="width:110px">状态</th><th>判定条件（每日09:40）</th><th style="width:200px">候选池 / 形态</th></tr>
+        <tr><td><span class="tag-inline t-red">走弱期</span></td><td>≥4/6 只指数收盘 &lt; 各自MA20</td><td>海外池<b>美人肩</b> ∥ 全池<b>二浪反弹</b>（按开关），止损k=3.5</td></tr>
+        <tr><td><span class="tag-inline t-green">正常期</span></td><td>未走弱 且 ≥4/6 只收盘 &gt; 各自MA10</td><td>A股+港全池 + 美人肩</td></tr>
+        <tr><td><span class="tag-inline t-gold">震荡期</span></td><td>其余情况（数据不足默认震荡）</td><td>A股+港全池 + 美人肩</td></tr>
+      </table>
+    </div>
+    <p>六指数：沪深300 <code>000300.XSHG</code> · 深证综指 <code>399101.XSHE</code> · 创业板 <code>399006.XSHE</code> · 中证A500 <code>000510.XSHG</code> · 中证1000 <code>000852.XSHG</code> · 国证2000 <code>399303.XSHE</code></p>
+    <div class="note"><b>状态切换带2日确认</b>（连续2日指标一致才切换，防一日游）。两形态<b>独立开关</b>（<code>g.enable_meirenjian</code> / <code>g.enable_erlang</code>），关掉某形态 = 该形态的过滤完全不参与。持仓统一3只×1/3，状态影响止损k（正常3.0 / 震荡2.0 / 走弱3.5）。</div>
+  </div>
+</section>
+
+<!-- ==================== 03 买入条件 ==================== -->
+<section>
+  <div class="container">
+    <div class="sec-label">03 · Buy</div>
+    <h2><span class="num">买入条件</span> — 形态按开关启用（<code>g.enable_meirenjian</code> / <code>g.enable_erlang</code>）+ 动量过滤（见04）全满足才进候选</h2>
+    <div class="tbl-wrap">
+      <table>
+        <tr><th style="width:60px">#</th><th>条件</th><th>含义</th></tr>
+        <tr>
+          <td>①</td>
+          <td><b>美人肩</b>：<code>A10 &gt; 0</code>（10日斜率向上）+ <b>A20 在增长</b>（今日 20日斜率 &gt; 昨日）<br><b>二浪反弹</b>：<code>A20 &gt; 0</code>（20日斜率为正，中期趋势向上；不要求 A10）</td>
+          <td>美人肩 = 短期趋势向上后的回踩肩部；二浪 = 跌深后的反弹买点（仅走弱期全池跑）</td>
+        </tr>
+        <tr>
+          <td>②</td>
+          <td><b>5日趋势向下</b>：近5日（今日前）<code>A5</code> <b>整体净跌</b>（起点 &gt; 昨日；单日回撤不算回调）<br><b>二浪加深</b>：昨日 <code>A5 &lt; 0</code> + 5日价格<b>跌超3%</b> + <code>A5/A20</code> 乖离 ≥ <code>g.erlang_dev_min</code>（短线斜率与中期拉开差距）</td>
+          <td>下跌 = 5日整体净跌（起点&gt;昨日，不是&lt;0）；二浪要求回调更深（斜率转负+价格跌超3%）；买在回踩后 = 不是追高</td>
+        </tr>
+        <tr>
+          <td>③</td>
+          <td><b>今日企稳</b>：今日 <code>A5 &gt;</code> 昨日 <code>A5</code>（可选要求已转正）</td>
+          <td>斜率回升 = 回调结束、重新起步</td>
+        </tr>
+        <tr>
+          <td>④</td>
+          <td><b>收阳线</b>：现价 &gt; 今日开盘价</td>
+          <td>当天买盘占优（盘中判定：13:10 空位买入 / 补位现取时）</td>
+        </tr>
+      </table>
+    </div>
+
+    <h3>候选池</h3>
+    <div class="cards">
+      <div class="card">
+        <h4>A股+港全池（正常/震荡=美人肩；走弱期=二浪反弹）</h4>
+        <p>2.2 沿用的 A股 ETF + 港股 ETF 全池 + 动态Top300 每日合并，走各自形态条件选</p>
+      </div>
+      <div class="card">
+        <h4>海外ETF池（备用，暂未参与选股）</h4>
+        <p>大宗商品：黄金 <code>518880</code> · 原油 <code>501018</code> · 白银 <code>161226</code> · 豆粕 <code>159985</code> · 有色 <code>159980</code></p>
+        <p>海外：纳指 <code>513100</code> · 纳指科技 <code>159509</code> · 标普500 <code>513500</code> · 日经 <code>513520</code> · 道琼斯 <code>513400</code> · 德国 <code>513030</code> · 沙特 <code>520830</code> · 印度 <code>164824</code> · 标普生物 <code>159502</code> · 标普消费 <code>159529</code> · 美国50 <code>513850</code> · 法国 <code>513080</code> · 东南亚 <code>513730</code> · 中韩芯片 <code>513310</code></p>
+        <p>债券类（<code>511380/511010/511220</code>）默认剔除</p>
+      </div>
+    </div>
+
+    <div class="note"><b>斜率口径（TDX）：</b><code>K = LN(MA/REF(MA,1))</code> → 角度 = <code>ATAN(K×100)×57.3</code>，再取 2 日均值；<b>45° ≈ 1%/日</b> 是过陡警戒线。</div>
+  </div>
+</section>
+
+<!-- ==================== 04 过滤条件 ==================== -->
+<section>
+  <div class="container">
+    <div class="sec-label">04 · Filter</div>
+    <h2><span class="num">过滤条件</span>（硬过滤）— 任一不满足直接淘汰</h2>
+    <div class="tbl-wrap">
+      <table>
+        <tr><th style="width:60px">#</th><th>条件</th><th>为什么</th><th style="width:90px">默认</th></tr>
+        <tr><td>1</td><td>近3日单日跌幅 &lt; 4%</td><td>排除当天崩的</td><td><span class="tag-inline t-red">关闭</span></td></tr>
+        <tr><td>2</td><td>5日动量 ≤ 100</td><td>短期涨太猛不追</td><td><span class="tag-inline t-red">关闭</span></td></tr>
+        <tr><td>3</td><td>20日动量 ≤ 100</td><td>中期涨幅透支不追</td><td><span class="tag-inline t-red">关闭</span></td></tr>
+        <tr><td>4</td><td>3日动量 ≥ 0</td><td>近3日不能是下跌趋势</td><td><span class="tag-inline t-red">关闭</span></td></tr>
+        <tr><td>5</td><td>R² ≥ 0.4</td><td>动量回归线性度门槛（趋势要"成线"）</td><td><span class="tag-inline t-green">开启</span></td></tr>
+        <tr><td>6</td><td>近3日日均成交额 ≥ 2000万</td><td>流动性（池级过滤，所有候选都要过）</td><td><span class="tag-inline t-green">开启</span></td></tr>
+      </table>
+    </div>
+    <div class="note">执行顺序：先过<b>买入四条件</b>（03），再过<b>硬过滤</b>，全过才进排名。第 6 条"成交额"在池子扫描时统一执行。<b>前 4 条（跌幅/动量上限）默认关闭</b>，可开 <code>g.filter_3d_drop_enabled</code> / <code>g.filter_5d_momentum_enabled</code> / <code>g.filter_20d_momentum_enabled</code> / <code>g.filter_3d_momentum_enabled</code> 打开；<b>关闭不代表不用动量</b>——动量分仍然是排名依据（年化×R²），只是不设上限/下限门槛。</div>
+  </div>
+</section>
+
+<!-- ==================== 05 卖出条件 ==================== -->
+<section>
+  <div class="container">
+    <div class="sec-label">05 · Sell</div>
+    <h2><span class="num">卖出条件</span> — 盘中四类监控（13:10 空位买入，不主动轮动卖出）</h2>
+
+    <h3>① 13:10 空位买入（满仓不动）</h3>
+    <p>持仓满 3 只 → 不买不卖，持有不动；有空位 → 从排名补足。卖出主要交给盘中监控；13:10 仅一种例外会卖出：<b>僵尸仓强制清除</b>（上次没卖完 / 孤儿仓）。</p>
+
+    <h3>② 盘中监控卖出（every_bar 09:30~14:57，按顺序检查）</h3>
+    <div class="tbl-wrap">
+      <table>
+        <tr><th style="width:60px">顺序</th><th style="width:150px">卖出条件</th><th>触发规则</th></tr>
+        <tr><td>1</td><td><b>暴涨卖</b></td><td>单日盘中涨幅 ≥ 7% —— 当日动能太猛，先落袋</td></tr>
+        <tr><td>2</td><td><b>滞涨卖</b></td><td>5日斜率 <code>A5 &gt; 45°</code>（≈1%/日）且当日涨幅 ≤ 0.3% —— 涨太快后涨不动 = 顶部信号；<b>仅对盈利持仓生效</b>（亏损的走ATR止损）</td></tr>
+        <tr><td>3</td><td><b>累计止盈</b></td><td>自买入累计涨幅 ≥ 30%</td></tr>
+        <tr><td>4</td><td><b>动态止损</b></td><td>现价 ≤ <code>max(最高价 − k×ATR₁₄, 最高价×(1−6%))</code> —— ATR 止损以<b>每日最高价</b>为基准：创新高 → 止损线跟着抬升（保浮盈）；<b>最高价较成本涨 ≥5%</b>（highest &gt; 成本×1.05）后移动止损也激活（两者取更紧）</td></tr>
+      </table>
+    </div>
+    <div class="note warn">
+      <b>防打脸机制：</b><br>
+      ① <b>当日买入冷却</b> —— 13:10 买入的票当天不监控卖出，次日才生效（防"买完5分钟就被卖"）；<br>
+      ② <b>当日卖出禁止买回</b> —— 卖出标的全天拉黑，补位和 13:10 空位买入都跳过它（防"卖了又买"死循环）；<br>
+      ③ <b>僵尸仓清除</b> —— 卖出下单后没卖完（停牌/跌停/流动性差）→ 标记待清仓，盘中每分钟重试 + 13:10 强制卖出，直到清光；有持仓但无档案的孤儿仓也一并强制卖出。
+    </div>
+
+    <h3>止损系数 k（按买入时市场状态区分）</h3>
+    <div class="tbl-wrap">
+      <table>
+        <tr><th>买入时状态</th><th>k</th><th>逻辑</th></tr>
+        <tr><td>正常期（强势）</td><td><b>3.0</b></td><td>趋势给空间，避免被正常回踩甩下车</td></tr>
+        <tr><td>震荡期</td><td><b>2.0</b></td><td>严格，破位即走</td></tr>
+        <tr><td>走弱期（海外）</td><td><b>3.5</b></td><td>海外 ETF 波动大，放宽防噪音止损</td></tr>
+      </table>
+    </div>
+
+    <div class="note"><b>买入建档：</b>每次买入记录买入日期 / 成本价 / 当时市场状态 —— k 值取建档时的状态，highest 随每日最高价更新。<b>卖出后补位：</b>从当日排名取未持仓的下一名买入等权仓（1只=满仓；当日已卖出的跳过）。<b>排名缓存：</b>13:10 当天的排名会缓存，13:10 之后卖出直接用当日缓存；<b>13:10 之前（早上卖出）缓存是昨天的 → 现取实时排名</b>再补位，写回缓存供当日复用。</div>
+  </div>
+</section>
+
+<!-- ==================== 06 排名情况 ==================== -->
+<section>
+  <div class="container">
+    <div class="sec-label">06 · Rank</div>
+    <h2><span class="num">排名情况</span> — 都符合了买谁</h2>
+    <div class="note">
+      <b>总分 = 动量分 = 年化收益率 × R²</b>（近20日对数价格指数加权线性回归，半衰期20日）<br>
+      斜率条件只作<b>门票</b>（过门槛即可，不打分）→ 买谁完全看<b>动量强弱</b>：同样企稳的标的，谁动能更足谁靠前。
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <tr><th style="width:150px">规则</th><th>内容</th></tr>
+        <tr><td>排序</td><td>总分降序排名；<b>有空位时</b>取未持仓的第一名补足（最多 3 只）</td></tr>
+        <tr><td>仓位</td><td>每次买入 = 总资金 <b>1/3</b>（持仓 3 只等权）</td></tr>
+        <tr><td>满仓</td><td>已有 3 只持仓 → <b>不买不卖</b>（不轮动换仓），卖出主要交盘中监控（13:10 仅僵尸仓清除例外）</td></tr>
+        <tr><td>补位</td><td>盘中卖出后 → 从当日排名取未持仓的<b>下一名</b>补入满仓（当日已卖出的跳过）；13:10 后用当日缓存，早上卖出缓存过期则<b>现取实时排名</b></td></tr>
+        <tr><td>时点</td><td>每日 <b>13:10</b> 计算排名并空位买入（09:40 判市全天有效）</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 07 参数清单 ==================== -->
+<section style="border-bottom:none">
+  <div class="container">
+    <div class="sec-label">07 · Params</div>
+    <h2><span class="num">参数清单</span>（全部进 g.，与代码一一对应）</h2>
+    <pre><span class="c"># ── 市场状态（6指数法）──</span>
+g.regime_ma20_lookback = 20            <span class="c"># 走弱判定均线周期</span>
+g.normal_ma_lookback = 10              <span class="c"># 正常判定均线周期</span>
+g.regime_weak_below_ma20_min = 4       <span class="c"># ≥4/6 破MA20 → 走弱</span>
+g.regime_normal_above_ma10_min = 4     <span class="c"># ≥4/6 站上MA10 → 正常</span>
+g.regime_switch_confirm_days = 2       <span class="c"># 切换确认天数</span>
+
+<span class="c"># ── 买入条件（形态开关 + 斜率）──</span>
+g.enable_meirenjian = False            <span class="c"># 美人肩形态开关：开=三态通用（正常/震荡全池，走弱海外池）；关=不参与（当前关）</span>
+g.enable_erlang = True                 <span class="c"># 二浪反弹开关：开=仅走弱期全池（当前开）；关=不参与</span>
+g.erlang_dev_min = 10.0                <span class="c"># 二浪乖离阈值：A20−今A5 ≥ 该值（反弹形态参数，可调）</span>
+g.erlang_price_drop_min = 0.03         <span class="c"># 二浪5日价格跌幅下限（窗口起点收盘→昨日收盘 跌超3%，可调）</span>
+g.pullback_lookback = 5                <span class="c"># 回调确认窗口：近N日 A5 整体趋势向下（起点&gt;昨日）</span>
+g.pullback_turn_positive = False       <span class="c"># 是否要求 A5 转正才算企稳</span>
+g.require_yang_line = True             <span class="c"># 收阳线才买（现价 &gt; 今日开盘）</span>
+
+<span class="c"># ── 动量 + 硬过滤 ──</span>
+g.momentum_lookback = 20               <span class="c"># 动量分计算窗口</span>
+g.momentum_halflife = 20               <span class="c"># 指数加权半衰期</span>
+g.r2_min = 0.4                         <span class="c"># 过滤#5 R² ≥ 0.4（默认开）</span>
+g.filter_3d_drop_enabled = False       <span class="c"># 过滤#1 近3日单日跌幅&lt;4%（默认关）</span>
+g.momentum_filter_lookback = 5         <span class="c"># 过滤#2 5日动量窗口</span>
+g.max_5d_momentum = 100                <span class="c"># 过滤#2 5日动量 ≤ 100</span>
+g.filter_5d_momentum_enabled = False   <span class="c"># 过滤#2 开关（默认关）</span>
+g.momentum_3d_lookback = 3             <span class="c"># 过滤#4 3日动量窗口</span>
+g.min_3d_momentum = 0                  <span class="c"># 过滤#4 3日动量 ≥ 0</span>
+g.filter_3d_momentum_enabled = False   <span class="c"># 过滤#4 开关（默认关）</span>
+g.max_20d_momentum = 100               <span class="c"># 过滤#3 20日动量 ≤ 100</span>
+g.filter_20d_momentum_enabled = False  <span class="c"># 过滤#3 开关（默认关）</span>
+g.min_avg_money = 2e7                  <span class="c"># 过滤#6 近3日日均成交额 ≥ 2000万（默认开）</span>
+
+<span class="c"># ── 交易 ──</span>
+g.holdings_num = 3                     <span class="c"># 持仓3只等权（每只总资金1/3；改1则单只满仓；满仓不买，有空位才补）</span>
+g.overseas_include_bond = False        <span class="c"># 海外池是否含债券类（默认剔除；备用池，暂未启用）</span>
+
+<span class="c"># ── 持仓监控（卖出）──</span>
+g.atr_period = 14                      <span class="c"># ATR 周期</span>
+g.atr_stop_k_normal = 3.0              <span class="c"># 正常期止损倍数 k</span>
+g.atr_stop_k_oscillation = 2.0         <span class="c"># 震荡期止损倍数 k</span>
+g.atr_stop_k_weak = 3.5                <span class="c"># 走弱期止损倍数 k</span>
+g.trail_activate_pct = 0.05            <span class="c"># 盈利 ≥5% 激活移动止损</span>
+g.trail_pct = 0.06                     <span class="c"># 最高价回撤 6% 止损</span>
+g.surge_exit_enabled = True            <span class="c"># 暴涨卖开关</span>
+g.surge_exit_pct = 0.07                <span class="c"># 暴涨卖：单日盘中 ≥7%</span>
+g.slope_surge_exit_enabled = True      <span class="c"># 滞涨卖开关</span>
+g.slope_surge_angle = 45.0             <span class="c"># 滞涨卖：A5 &gt; 45°</span>
+g.slope_surge_stagnant_pct = 0.003     <span class="c"># 滞涨卖：当日涨幅 ≤ 0.3%</span>
+g.profit_take_enabled = True           <span class="c"># 累计止盈开关</span>
+g.profit_take_pct = 0.30               <span class="c"># 累计止盈：自买入 ≥30%</span>
+g.stop_exit_rebuy = True               <span class="c"># 卖出后从当日排名补位</span></pre>
+  </div>
+</section>
+
+<footer>咕咕嘎嘎 3.0 设计文档 · 基底 2.2 · 6指数法(五福51) + 均线角度斜率 + 持仓监控止损 · 2026-08</footer>
+
+</body>
+</html>

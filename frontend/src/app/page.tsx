@@ -1,237 +1,207 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import dynamic from "next/dynamic";
+import { useEffect, useRef } from "react";
 
-const ReactECharts = dynamic(() => import("echarts-for-react"), { ssr: false });
+/* ═══════════════════════════════════════════ */
+/*  首页：浅色星空互动页                        */
+/*  - 星空粒子（白/淡蓝/淡粉）漂移闪烁           */
+/*  - 鼠标经过：光晕跟随 + 粒子被轻轻拨开        */
+/*  - 点击：绽放一圈彩色花火                     */
+/* ═══════════════════════════════════════════ */
 
-const API = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+const COLORS = ["#ffffff", "#dbeafe", "#fce7f3", "#bfdbfe", "#fbcfe8", "#e0e7ff"];
 
-interface GnnItem {
-  code: string; name?: string; themes: string[];
-  price?: number; change_pct?: number;
-  orig_sentiment: number; gnn_gain: number; fusion_score: number;
-}
+export default function Home() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
-const FIXED_COLORS = [
-  "#3b82f6","#8b5cf6","#a855f7","#d946ef","#ec4899",
-  "#f43f5e","#f97316","#eab308","#22c55e","#10b981",
-  "#14b8a6","#06b6d4","#0ea5e9","#6366f1","#ef4444",
-  "#78716c","#f59e0b","#d97706","#64748b","#a78bfa",
-];
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
 
-function themeColor(theme: string, idx: number): string {
-  const known: Record<string,string> = {
-    "半导体":"#3b82f6","算力硬件":"#8b5cf6","人工智能":"#a855f7","AI应用":"#d946ef",
-    "人形机器人":"#ec4899","低空经济":"#f43f5e","商业航天":"#f97316","量子科技":"#eab308",
-    "锂电池":"#22c55e","新能源汽车":"#10b981","光伏":"#14b8a6","储能":"#06b6d4",
-    "固态电池":"#0ea5e9","稀土永磁":"#6366f1","有色金属":"#8b5cf6","军工":"#ef4444",
-    "高端装备":"#78716c","创新药":"#f59e0b","中药":"#d97706","消费电子":"#3b82f6",
-    "食品饮料":"#f43f5e","券商":"#f97316","银行":"#64748b","数据要素":"#a78bfa","信创":"#8b5cf6",
-  };
-  if (known[theme]) return known[theme];
-  return FIXED_COLORS[idx % FIXED_COLORS.length];
-}
+    let raf = 0;
+    let W = 0;
+    let H = 0;
+    const DPR = Math.min(2, window.devicePixelRatio || 1);
 
-export default function DashboardPage() {
-  const [gnn, setGnn] = useState<GnnItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchData = (refreshGnn = false) => {
-    setLoading(true);
-    setError(null);
-    const gnnUrl = `${API}/api/pool/gnn-propagation?source=all${refreshGnn ? "&refresh=true" : ""}`;
-    fetch(gnnUrl).then(r => r.json()).then(g => {
-      if (g.error) { setError(g.error); return; }
-      setGnn(g.results || []);
-    }).catch(() => setError("网络错误")).finally(() => setLoading(false));
-  };
-
-  useEffect(() => { fetchData(); }, []);
-
-  const posCount = useMemo(() => gnn.filter(i => i.fusion_score > 0).length, [gnn]);
-  const negCount = useMemo(() => gnn.filter(i => i.fusion_score < 0).length, [gnn]);
-
-  // ── ECharts 力导向图 ──
-  const graphOption = useMemo(() => {
-    const nodes = gnn.map((item, idx) => ({
-      id: item.code,
-      name: item.name || item.code,
-      value: item.fusion_score,
-      itemStyle: {
-        color: item.fusion_score > 0 ? "#ef4444" : item.fusion_score < 0 ? "#22c55e" : "#64748b",
-      },
-      symbolSize: Math.max(20, Math.min(60, Math.abs(item.fusion_score) * 15 + 20)),
-    }));
-
-    const themes = new Set<string>();
-    gnn.forEach(item => item.themes.forEach(t => themes.add(t)));
-    const themeNodes = Array.from(themes).map((t, idx) => ({
-      id: `theme:${t}`,
-      name: t,
-      symbolSize: 14,
-      itemStyle: { color: themeColor(t, idx) },
-      label: { show: true, fontSize: 10 },
-    }));
-
-    const edges: { source: string; target: string; lineStyle: { color: string; width: number; opacity: number } }[] = [];
-    gnn.forEach(item => {
-      item.themes.forEach(t => {
-        edges.push({
-          source: item.code,
-          target: `theme:${t}`,
-          lineStyle: {
-            color: item.fusion_score > 0 ? "#ef4444" : "#22c55e",
-            width: Math.max(1, Math.abs(item.fusion_score)),
-            opacity: 0.5,
-          },
-        });
-      });
-    });
-
-    return {
-      title: { text: "GNN 情绪传播图", textStyle: { fontSize: 14, color: "#64748b" }, left: "center" },
-      tooltip: {},
-      series: [{
-        type: "graph", layout: "force", roam: true, draggable: true,
-        data: [...nodes, ...themeNodes],
-        edges,
-        force: { repulsion: 300, edgeLength: 100 },
-        lineStyle: { color: "source", curveness: 0.3 },
-        label: { show: true, fontSize: 10, color: "#334155" },
-      }],
+    const resize = () => {
+      W = canvas.offsetWidth;
+      H = canvas.offsetHeight;
+      canvas.width = W * DPR;
+      canvas.height = H * DPR;
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     };
-  }, [gnn]);
+    resize();
+    window.addEventListener("resize", resize);
 
-  // ── 情绪柱状图 ──
-  const barOption = useMemo(() => ({
-    title: { text: "融合情绪得分 (Fusion Score)", textStyle: { fontSize: 14, color: "#64748b" }, left: "center" },
-    tooltip: { trigger: "axis" as const },
-    grid: { left: 60, right: 20, top: 40, bottom: 40 },
-    xAxis: {
-      type: "category" as const,
-      data: gnn.map(i => i.name || i.code),
-      axisLabel: { rotate: 45, fontSize: 10, interval: 0, width: 60, overflow: "truncate" as const },
-    },
-    yAxis: { type: "value" as const },
-    series: [{
-      type: "bar",
-      data: gnn.map(i => ({
-        value: i.fusion_score.toFixed(2),
-        itemStyle: { color: i.fusion_score > 0 ? "#ef4444" : "#22c55e" },
-      })),
-    }],
-  }), [gnn]);
+    /* 星空粒子 */
+    const parts = Array.from({ length: 130 }, () => ({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      r: Math.random() * 2 + 0.6,
+      vx: (Math.random() - 0.5) * 0.35,
+      vy: (Math.random() - 0.5) * 0.35,
+      tw: Math.random() * Math.PI * 2,
+      tws: Math.random() * 0.03 + 0.01,
+      spin: Math.random() < 0.5 ? 1 : -1, // 漩涡旋转方向
+      c: COLORS[(Math.random() * COLORS.length) | 0],
+    }));
 
-  if (loading) return (
-    <div className="flex items-center justify-center h-64">
-      <div className="text-center">
-        <div className="animate-spin text-4xl mb-3">⚙️</div>
-        <p className="text-sm text-accent-light">加载中...</p>
-      </div>
-    </div>
-  );
+    /* 鼠标 */
+    const mouse = { x: -9999, y: -9999 };
+    const onMove = (e: MouseEvent) => {
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+    };
+    window.addEventListener("mousemove", onMove);
 
-  if (error) return (
-    <div className="text-center py-20">
-      <p className="text-rose-500 text-lg mb-2">❌ 加载失败</p>
-      <p className="text-accent-light text-sm mb-4">{error}</p>
-      <p className="text-xs text-accent-light/60 mb-4">提示：先去技术页运行 CANSLIM 扫描</p>
-      <button onClick={fetchData} className="px-4 py-2 bg-surface border border-border rounded-lg text-sm hover:bg-surface-hover">重试</button>
-    </div>
-  );
+    /* 点击爆花 */
+    type Burst = {
+      pts: { x: number; y: number; vx: number; vy: number; r: number; life: number; c: string }[];
+    };
+    const bursts: Burst[] = [];
+    const onDown = (e: MouseEvent) => {
+      const x = e.clientX;
+      const y = e.clientY;
+      const n = 26;
+      bursts.push({
+        pts: Array.from({ length: n }, (_, i) => {
+          const a = (i / n) * Math.PI * 2;
+          const sp = Math.random() * 3 + 1.2;
+          return {
+            x, y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp - 0.6,
+            r: Math.random() * 2.4 + 1,
+            life: 1,
+            c: COLORS[(Math.random() * COLORS.length) | 0],
+          };
+        }),
+      });
+      if (bursts.length > 10) bursts.shift();
+    };
+    window.addEventListener("mousedown", onDown);
+
+    const tick = () => {
+      ctx.clearRect(0, 0, W, H);
+
+      /* 粒子 + 鼠标漩涡（切向旋转 + 轻微吸入） */
+      for (const p of parts) {
+        const dx = p.x - mouse.x;
+        const dy = p.y - mouse.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < 130 * 130 && d2 > 1) {
+          const d = Math.sqrt(d2);
+          const s = (130 - d) / 130; // 越靠近鼠标越强
+          const tx = (-dy / d) * p.spin;
+          const ty = (dx / d) * p.spin;
+          p.x += tx * s * 1.7;
+          p.y += ty * s * 1.7;
+          p.x -= (dx / d) * s * 0.25; // 轻微吸入中心
+          p.y -= (dy / d) * s * 0.25;
+        }
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.x < -10) p.x = W + 10;
+        else if (p.x > W + 10) p.x = -10;
+        if (p.y < -10) p.y = H + 10;
+        else if (p.y > H + 10) p.y = -10;
+        p.tw += p.tws;
+        ctx.globalAlpha = 0.3 + 0.6 * Math.abs(Math.sin(p.tw));
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = p.c;
+        ctx.fill();
+      }
+
+      /* 鼠标光晕 */
+      if (mouse.x > -100) {
+        const g = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 150);
+        g.addColorStop(0, "rgba(147,197,253,0.20)");
+        g.addColorStop(0.5, "rgba(251,207,232,0.10)");
+        g.addColorStop(1, "rgba(147,197,253,0)");
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = g;
+        ctx.fillRect(mouse.x - 150, mouse.y - 150, 300, 300);
+      }
+
+      /* 花火 */
+      for (let i = bursts.length - 1; i >= 0; i--) {
+        const b = bursts[i];
+        let alive = false;
+        for (const pt of b.pts) {
+          pt.x += pt.vx;
+          pt.y += pt.vy;
+          pt.vy += 0.02;
+          pt.life -= 0.018;
+          if (pt.life > 0) {
+            alive = true;
+            ctx.globalAlpha = pt.life;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, pt.r * pt.life + 0.3, 0, Math.PI * 2);
+            ctx.fillStyle = pt.c;
+            ctx.fill();
+          }
+        }
+        if (!alive) bursts.splice(i, 1);
+      }
+      ctx.globalAlpha = 1;
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", resize);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mousedown", onDown);
+    };
+  }, []);
 
   return (
-    <div className="space-y-6">
-      {/* ─── 统计卡片 ─── */}
-      <div className="grid grid-cols-3 gap-3">
-        {[
-          ["📈 CANSLIM", `${gnn.length} 只`, "七维度选股"],
-          ["🟢 正向情绪", `${posCount} 只`, "fusion_score > 0"],
-          ["🔴 负向情绪", `${negCount} 只`, "fusion_score < 0"],
-        ].map(([icon, val, sub]) => (
-          <div key={icon as string} className="rounded-xl border border-border bg-surface p-3">
-            <div className="text-xs text-accent-light">{icon}</div>
-            <div className="text-lg font-bold mt-0.5">{val}</div>
-            <div className="text-xs text-accent-light mt-0.5">{sub}</div>
-          </div>
-        ))}
+    <div className="relative -mx-6 -mt-4 overflow-hidden min-h-[calc(100vh-57px)] flex flex-col items-center justify-center bg-gradient-to-br from-[#fdfeff] via-[#f4f8ff] to-[#fdf2f7]">
+      {/* 光斑 */}
+      <div className="absolute -top-32 -left-32 w-[560px] h-[560px] rounded-full bg-sky-200/60 blur-[130px] animate-pulse-slow" />
+      <div className="absolute top-1/3 -right-32 w-[480px] h-[480px] rounded-full bg-pink-200/60 blur-[130px] animate-pulse-slow" style={{ animationDelay: "1.3s" }} />
+      <div className="absolute -bottom-32 left-1/3 w-[460px] h-[460px] rounded-full bg-indigo-200/50 blur-[120px] animate-pulse-slow" style={{ animationDelay: "2.2s" }} />
+      <div className="absolute inset-0 home-grid" />
+      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full cursor-crosshair" />
+
+      {/* 中央内容 */}
+      <div className="relative text-center space-y-5 fade-in">
+        <div className="home-float text-6xl drop-shadow-lg">🕊️</div>
+        <h1 className="text-6xl font-black tracking-tight bg-gradient-to-r from-sky-400 via-indigo-400 to-pink-400 bg-clip-text text-transparent">
+          Dovish
+        </h1>
+        <p className="text-sm tracking-[0.4em] text-slate-400">量 化 分 析 系 统</p>
+        {/* 浮动彩点 */}
+        <div className="flex items-center justify-center gap-3 pt-2">
+          <span className="home-float w-2 h-2 rounded-full bg-sky-300" />
+          <span className="home-float w-2 h-2 rounded-full bg-pink-300" style={{ animationDelay: "0.5s" }} />
+          <span className="home-float w-2 h-2 rounded-full bg-indigo-300" style={{ animationDelay: "1s" }} />
+          <span className="home-float w-2 h-2 rounded-full bg-sky-300" style={{ animationDelay: "1.5s" }} />
+          <span className="home-float w-2 h-2 rounded-full bg-pink-300" style={{ animationDelay: "2s" }} />
+        </div>
+        <p className="text-xs text-slate-400/80 pt-3">
+          ✨ 移动鼠标搅动星尘 · 点击绽放花火
+        </p>
       </div>
 
-      {/* ─── 刷新按钮 ─── */}
-      <div className="flex items-center justify-between">
-        <div className="text-xs text-accent-light/60">
-          数据来源：CANSLIM 七维度选股（{gnn.length} 只）
+      {/* 底部透视跑马灯（3D 倾斜无限滚动，纯装饰） */}
+      <div className="absolute bottom-10 inset-x-0 home-marquee pointer-events-none">
+        <div className="home-marquee-track">
+          {[0, 1].map((dup) => (
+            <div key={dup} className="flex shrink-0 items-center gap-12 pr-12 text-2xl">
+              {["✦", "♥", "✧", "★", "✿", "◇", "☾", "✧", "★", "✿", "♥", "✦"].map((s, i) => (
+                <span key={`${dup}-${i}`} className={i % 2 ? "text-pink-300/80" : "text-sky-300/80"}>
+                  {s}
+                </span>
+              ))}
+            </div>
+          ))}
         </div>
-        <button onClick={() => fetchData(true)}
-          className="px-3 py-1.5 text-xs border border-border rounded-lg hover:bg-surface-hover flex items-center gap-1">
-          🔄 刷新 GNN 分析
-        </button>
       </div>
-
-      {/* ─── GNN 图 ─── */}
-      {gnn.length > 0 && (
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <ReactECharts option={graphOption} style={{ height: 420 }} />
-        </div>
-      )}
-
-      {/* ─── 情绪柱状图 ─── */}
-      {gnn.length > 0 && (
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <ReactECharts option={barOption} style={{ height: 300 }} />
-        </div>
-      )}
-
-      {/* ─── 个股详情 ─── */}
-      {gnn.length > 0 && (
-        <div className="rounded-xl border border-border bg-surface overflow-hidden">
-          <div className="p-3 border-b border-border">
-            <h2 className="text-sm font-semibold">🧬 GNN 传播详情</h2>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b border-border text-accent-light">
-                  <th className="text-left py-2.5 px-3">名称</th>
-                  <th className="text-left py-2.5 px-3">题材</th>
-                  <th className="text-right py-2.5 px-3">价格</th>
-                  <th className="text-right py-2.5 px-3">涨跌幅</th>
-                  <th className="text-right py-2.5 px-3">原始情绪</th>
-                  <th className="text-right py-2.5 px-3">GNN增益</th>
-                  <th className="text-right py-2.5 px-3">融合得分</th>
-                </tr>
-              </thead>
-              <tbody>
-                {gnn.map(item => (
-                  <tr key={item.code} className="border-b border-border/50 hover:bg-surface-hover">
-                    <td className="py-2 px-3 font-medium">{item.name || item.code}</td>
-                    <td className="py-2 px-3 text-accent-light">
-                      <div className="flex flex-wrap gap-1">
-                        {(item.themes || []).slice(0, 3).map(t => (
-                          <span key={t} className="text-[10px] px-1.5 py-0.5 rounded" style={{ backgroundColor: themeColor(t, 0) + "20", color: themeColor(t, 0) }}>{t}</span>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="py-2 px-3 text-right">{item.price?.toFixed(2) ?? "-"}</td>
-                    <td className={`py-2 px-3 text-right ${(item.change_pct ?? 0) >= 0 ? "text-rose-500" : "text-emerald-500"}`}>
-                      {item.change_pct != null ? `${item.change_pct >= 0 ? "+" : ""}${item.change_pct.toFixed(2)}%` : "-"}
-                    </td>
-                    <td className="py-2 px-3 text-right">{item.orig_sentiment.toFixed(2)}</td>
-                    <td className="py-2 px-3 text-right">{item.gnn_gain.toFixed(2)}</td>
-                    <td className={`py-2 px-3 text-right font-bold ${item.fusion_score > 0 ? "text-rose-500" : "text-emerald-500"}`}>
-                      {item.fusion_score.toFixed(2)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {null}
     </div>
   );
 }

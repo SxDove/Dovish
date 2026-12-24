@@ -32,8 +32,10 @@ load_dotenv(os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env"))
 # ── 交易所后缀映射 ──────────────────────────
 # 上交所: 600, 601, 603, 605, 688(科创板)
 # 深交所: 000, 001, 002, 003, 300(创业板), 301
+# 北交所: 43/83/87 老码 + 92 新码(2024-10 起新上市)；前缀匹配顺序 SH/SZ/BJ 无冲突
 SZ_PREFIXES = ("000", "001", "002", "003", "300", "301")
 SH_PREFIXES = ("600", "601", "603", "605", "688")
+BJ_PREFIXES = ("43", "83", "87", "92")
 
 
 def _normalize_tscode(code: str) -> str:
@@ -57,6 +59,8 @@ def _normalize_tscode(code: str) -> str:
         return f"{code}.SH"
     elif code.startswith(SZ_PREFIXES):
         return f"{code}.SZ"
+    elif code.startswith(BJ_PREFIXES):
+        return f"{code}.BJ"
     else:
         # 默认深交所
         logger.warning(f"未知代码前缀: {code}，默认添加 .SZ")
@@ -227,6 +231,16 @@ class TushareClient:
         """分钟级K线数据"""
         ts_code = _normalize_tscode(ts_code) if ts_code else ""
         return self._safe_call("stk_mins", ts_code=ts_code, freq=freq,
+                                start_date=start_date, end_date=end_date)
+
+    def fund_daily(self, ts_code: str = "", trade_date: str = "",
+                   start_date: str = "", end_date: str = "") -> Optional[pd.DataFrame]:
+        """
+        ETF/基金日线行情（tushare daily 对 ETF 返回空，需用 fund_daily 兜底）。
+        注意：返回为未复权数据，份额折算日 close 会跳变，读取方需自行前复权。
+        """
+        ts_code = _normalize_tscode(ts_code) if ts_code else ""
+        return self._safe_call("fund_daily", ts_code=ts_code, trade_date=trade_date,
                                 start_date=start_date, end_date=end_date)
 
     def batch_daily(self, codes: List[str], start_date: str, end_date: str) -> dict:

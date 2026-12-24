@@ -40,6 +40,31 @@ body {
 .fade-in { animation: fadeInUp 0.3s ease-out; }
 textarea { field-sizing: content; }
 
+/* ═══ 首页展示页动画（浅色星空白/淡蓝/淡粉） ═══ */
+.home-grid {
+  background-image:
+    linear-gradient(rgba(125, 165, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(125, 165, 255, 0.07) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+}
+.home-float { display: inline-block; animation: floatY 3.2s ease-in-out infinite; }
+@keyframes floatY { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+
+/* 透视跑马灯（3D 倾斜，无限滚动） */
+.home-marquee { perspective: 220px; overflow: hidden; }
+.home-marquee-track {
+  display: flex;
+  width: max-content;
+  transform: rotateX(24deg);
+  animation: marqueeMove 26s linear infinite;
+}
+@keyframes marqueeMove {
+  from { transform: translateX(0) rotateX(24deg); }
+  to { transform: translateX(-50%) rotateX(24deg); }
+}
+
 /* 图表容器 */
 .chart-container { width: 100%; height: 100%; min-height: 300px; }
 

@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>趋势股量化策略 — 六维评估 + ATR14跟踪止损</title>
+<style>
+  :root {
+    --bg: #0f172a; --surface: #1e293b; --surface2: #334155;
+    --border: #475569; --text: #e2e8f0; --text-dim: #94a3b8;
+    --accent: #38bdf8; --accent2: #a78bfa;
+    --green: #4ade80; --red: #fb7185; --orange: #fb923c; --gold: #fbbf24;
+    --radius: 8px;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: -apple-system, "Segoe UI", "Noto Sans SC", sans-serif;
+    background: var(--bg); color: var(--text);
+    line-height: 1.7; padding: 2rem 1rem;
+  }
+  .container { max-width: 1000px; margin:0 auto; }
+
+  header {
+    text-align: center; padding: 3rem 0 2rem;
+    border-bottom: 1px solid var(--border); margin-bottom: 3rem;
+  }
+  header h1 {
+    font-size: 2rem;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    margin-bottom: 0.5rem;
+  }
+  header .subtitle { color: var(--text-dim); font-size: 1rem; }
+  header .stats {
+    display: flex; gap: 2rem; justify-content: center;
+    margin-top: 1.5rem; flex-wrap: wrap;
+  }
+  header .stat-item {
+    background: var(--surface); padding: 0.75rem 1.5rem;
+    border-radius: var(--radius); border: 1px solid var(--border);
+    text-align: center; min-width: 120px;
+  }
+  header .stat-item .num { font-size: 1.4rem; font-weight: 700; color: var(--accent); }
+  header .stat-item .label { font-size: 0.8rem; color: var(--text-dim); margin-top: 0.2rem; }
+
+  .toc {
+    background: var(--surface); border-radius: var(--radius);
+    padding: 1.5rem 2rem; margin-bottom: 2.5rem; border: 1px solid var(--border);
+  }
+  .toc h2 { font-size: 1rem; color: var(--accent); margin-bottom: 0.75rem; }
+  .toc ol {
+    list-style: none; counter-reset: toc;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 0.3rem 1rem;
+  }
+  .toc li { counter-increment: toc; font-size: 0.9rem; }
+  .toc li::before {
+    content: counter(toc) "."; color: var(--accent2);
+    font-weight: 600; margin-right: 0.4rem;
+  }
+  .toc a { color: var(--text-dim); text-decoration: none; }
+  .toc a:hover { color: var(--accent); }
+
+  section { margin-bottom: 2.5rem; }
+  h2.section-title {
+    font-size: 1.3rem; color: var(--accent);
+    border-left: 4px solid var(--accent); padding-left: 1rem; margin-bottom: 1.2rem;
+  }
+  h3 { font-size: 1.05rem; color: var(--accent2); margin: 1.5rem 0 0.6rem; }
+  h4 { font-size: 0.95rem; color: var(--gold); margin: 1rem 0 0.4rem; }
+  p, li { color: var(--text-dim); font-size: 0.92rem; }
+  p { margin-bottom: 0.7rem; }
+  ul, ol { padding-left: 1.5rem; margin-bottom: 0.8rem; }
+  li { margin-bottom: 0.3rem; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 1.2rem 1.5rem; margin-bottom: 1rem;
+  }
+  .card-title { font-weight: 600; color: var(--text); margin-bottom: 0.4rem; }
+
+  .combo-table {
+    width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.85rem;
+  }
+  .combo-table th {
+    background: var(--surface2); color: var(--text);
+    padding: 0.5rem 0.75rem; text-align: left; font-weight: 600;
+  }
+  .combo-table td {
+    padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border); color: var(--text-dim);
+  }
+  .combo-table .combo-tag {
+    display: inline-block; padding: 0.15rem 0.5rem; border-radius: 4px;
+    font-weight: 700; font-size: 0.75rem;
+  }
+  .tag-c3 { background: #dc262644; color: #fca5a5; }
+  .tag-c4 { background: #ea580c44; color: #fdba74; }
+  .tag-c2 { background: #ca8a0444; color: #fde68a; }
+  .tag-c1 { background: #16a34a44; color: #bbf7d0; }
+  .tag-c5 { background: #2563eb44; color: #93c5fd; }
+  .tag-c6 { background: #7c3aed44; color: #c4b5fd; }
+  .tag-d1 { background: #0891b244; color: #67e8f9; }
+  .tag-d2 { background: #be185d44; color: #f9a8d4; }
+  .tag-d3 { background: #65a30d44; color: #bef264; }
+
+  .flow {
+    display: flex; flex-wrap: wrap; gap: 0.5rem;
+    align-items: center; justify-content: center; margin: 1.5rem 0;
+  }
+  .flow-box {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 0.6rem 1rem;
+    text-align: center; font-size: 0.82rem; min-width: 80px;
+  }
+  .flow-box.highlight { border-color: var(--accent); background: #0c4a6e44; }
+  .flow-box.green { border-color: var(--green); background: #14532d44; }
+  .flow-box.purple { border-color: var(--accent2); background: #4c1d9544; }
+  .flow-box.orange { border-color: var(--orange); background: #7c2d1244; }
+  .flow-box.red { border-color: var(--red); background: #7f1d1d44; }
+  .flow-arrow { font-size: 1.2rem; color: var(--text-dim); }
+
+  code {
+    background: var(--surface2); padding: 0.15rem 0.4rem;
+    border-radius: 4px; font-size: 0.82rem; color: var(--gold);
+  }
+  pre {
+    background: #0f172a; border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 1rem; overflow-x: auto;
+    font-size: 0.82rem; line-height: 1.5; margin: 0.8rem 0; color: var(--text);
+  }
+
+  .timeline {
+    position: relative; padding-left: 2rem; margin: 1rem 0;
+  }
+  .timeline::before {
+    content: ''; position: absolute; left: 0.6rem; top: 0; bottom: 0;
+    width: 2px; background: var(--border);
+  }
+  .timeline-item { position: relative; margin-bottom: 0.8rem; }
+  .timeline-item::before {
+    content: ''; position: absolute; left: -1.5rem; top: 0.5rem;
+    width: 10px; height: 10px; border-radius: 50%; background: var(--accent);
+  }
+  .timeline-item .time { font-weight: 600; color: var(--accent); font-size: 0.85rem; }
+  .timeline-item .desc { color: var(--text-dim); font-size: 0.88rem; }
+
+  .formula {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 1rem 1.5rem; margin: 0.8rem 0;
+  }
+  .formula .expr { font-size: 1.1rem; color: var(--text); font-weight: 600; margin-bottom: 0.3rem; }
+
+  /* 可视化 K-line mini chart */
+  .kline-mini {
+    display: flex; align-items: flex-end; gap: 2px; height: 60px; margin: 1rem 0;
+  }
+  .kline-mini .bar {
+    width: 8px; border-radius: 1px; position: relative;
+  }
+  .kline-mini .bar.up { background: var(--red); }
+  .kline-mini .bar.down { background: var(--green); }
+
+  /* 可视化仪表 */
+  .meter {
+    display: flex; align-items: center; gap: 1rem; margin: 0.5rem 0;
+    padding: 0.5rem 1rem; background: var(--surface); border-radius: var(--radius);
+    border: 1px solid var(--border);
+  }
+  .meter .label { width: 100px; font-size: 0.85rem; color: var(--text-dim); }
+  .meter .track {
+    flex: 1; height: 8px; background: var(--surface2); border-radius: 4px; overflow: hidden;
+  }
+  .meter .fill { height: 100%; border-radius: 4px; }
+  .meter .val { width: 40px; text-align: right; font-size: 0.85rem; font-weight: 600; }
+
+  /* 条件网格 */
+  .cond-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin: 0.8rem 0;
+  }
+  .cond-item {
+    padding: 0.5rem 0.8rem; border-radius: var(--radius); font-size: 0.82rem;
+    border: 1px solid var(--border); background: var(--surface);
+  }
+  .cond-item .ck { font-size: 0.75rem; margin-right: 0.3rem; }
+  .cond-item.pass { border-color: var(--green); }
+  .cond-item.fail { border-color: var(--red); opacity: 0.6; }
+
+  .indicator-box {
+    display: inline-block; padding: 0.3rem 0.6rem; margin: 0.2rem;
+    border-radius: 4px; font-size: 0.78rem; background: var(--surface2);
+    border: 1px solid var(--border);
+  }
+
+  footer {
+    text-align: center; padding: 2rem 0; border-top: 1px solid var(--border);
+    margin-top: 3rem; color: var(--text-dim); font-size: 0.8rem;
+  }
+
+  @media (max-width: 640px) {
+    header h1 { font-size: 1.5rem; }
+    .toc ol { grid-template-columns: 1fr; }
+    .flow { flex-direction: column; }
+    .cond-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+  <h1>趋势股量化策略</h1>
+  <div class="subtitle">六维微观结构评估 + ATR14动态跟踪止损</div>
+  <div class="stats">
+    <div class="stat-item"><div class="num">6</div><div class="label">组合模式</div></div>
+    <div class="stat-item"><div class="num">10</div><div class="label">过滤步数</div></div>
+    <div class="stat-item"><div class="num">60+</div><div class="label">技术指标</div></div>
+    <div class="stat-item"><div class="num">5</div><div class="label">最大持仓</div></div>
+  </div>
+</header>
+
+<div class="toc">
+  <h2>目录</h2>
+  <ol>
+    <li><a href="#overview">策略概述</a></li>
+    <li><a href="#filter">10步过滤链</a></li>
+    <li><a href="#cache">月度双缓存</a></li>
+    <li><a href="#concept">概念池构建</a></li>
+    <li><a href="#risk">微观结构风控</a></li>
+    <li><a href="#sixdim">六维评估系统（详解）</a></li>
+    <li><a href="#combo3">combo_3 突破型放量启动</a></li>
+    <li><a href="#combo4">combo_4 主升浪回踩</a></li>
+    <li><a href="#combo2">combo_2 洗盘期回调</a></li>
+    <li><a href="#combo1">combo_1 吸筹期地量</a></li>
+    <li><a href="#combo5">combo_5 超跌反弹</a></li>
+    <li><a href="#combo6">combo_6 标准多头排列</a></li>
+    <li><a href="#buy">买入流程</a></li>
+    <li><a href="#sell">卖出 — ATR14跟踪止损</a></li>
+    <li><a href="#schedule">时间线</a></li>
+  </ol>
+</div>
+
+<!-- ================ 1. 概述 ================ -->
+<section id="overview">
+  <h2 class="section-title">1. 策略概述</h2>
+  <div class="card">
+    <p>基于<strong>六维微观结构评估</strong>的趋势股量化策略，运行于聚宽（JoinQuant）回测框架。</p>
+    <ul>
+      <li><strong>股票池</strong>：全市场A股 → 10步过滤 → 双缓存（basic ~3400只 + full ~80只）</li>
+      <li><strong>概念池</strong>：从 basic 缓存（成交额前）找涨停股统计热点，覆盖面广</li>
+      <li><strong>选股</strong>：从 full 缓存逐只计算60+技术指标，识别6种组合形态</li>
+      <li><strong>仓位</strong>：四维度风控动态计算，最大5只等权</li>
+      <li><strong>止损</strong>：ATR14动态跟踪，随最高价上移不下降</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================ 2. 过滤链 ================ -->
+<section id="filter">
+  <h2 class="section-title">2. 10步过滤链</h2>
+
+  <table class="combo-table">
+    <tr><th>步</th><th>函数</th><th>条件</th><th>剩余</th><th>池</th></tr>
+    <tr><td>①</td><td><code>filter_kcbj_stock</code></td><td>剔除北交所/科创板/创业板</td><td>~3600</td>
+      <td rowspan="6" style="background:#0891b244;color:#67e8f9;font-weight:700;text-align:center;">basic</td></tr>
+    <tr><td>②</td><td><code>filter_invalid_stocks</code></td><td>剔除退市/基金代码</td><td>~3600</td></tr>
+    <tr><td>③</td><td><code>filter_new_stock</code></td><td>上市 ≥ 365天</td><td>~3500</td></tr>
+    <tr><td>④</td><td><code>filter_st_stock</code></td><td>剔除ST</td><td>~3400</td></tr>
+    <tr><td>⑤</td><td><code>filter_paused_stock</code></td><td>剔除停牌</td><td>~3400</td></tr>
+    <tr><td>⑥</td><td><code>filter_name_stock</code></td><td>名称含ST/退剔除</td><td>~3400</td></tr>
+    <tr><td>⑦</td><td><code>filter_min_amount</code></td><td>成交额前40%（百分位自适应）</td><td>~1400</td>
+      <td rowspan="4" style="background:#4c1d9544;color:#c4b5fd;font-weight:700;text-align:center;">full</td></tr>
+    <tr><td>⑧</td><td><code>filter_min_price</code></td><td>收盘价 ≥ 5元</td><td>~1200</td></tr>
+    <tr><td>⑨</td><td><code>filter_market_cap</code></td><td>流通市值 50~3000亿</td><td>~1000</td></tr>
+    <tr><td>⑩</td><td><code>filter_financial_gate</code></td><td>C:净利≥25% 或 A:ROE≥17%+年增≥25%</td><td><strong>~80</strong></td></tr>
+  </table>
+
+  <h3>成交额自适应</h3>
+  <pre>全市场20日成交额 → 取前40%分位值做阈值
+牛市自动抬高，熊市自动降低（如日志：阈值2.04亿）</pre>
+
+  <h3>财务门控 — 一次查询三个字段</h3>
+  <pre>indicator.inc_net_profit_to_shareholders_year_on_year  ← C: 净利同比
+indicator.inc_net_profit_to_shareholders_annual         ← A: 年增长率
+indicator.roe                                           ← A: ROE</pre>
+  <p>C ≥ 25% 或 (ROE ≥ 17% AND 年增 ≥ 25%) → 通过。任一数据为负 → 剔除。</p>
+</section>
+
+<!-- ================ 3. 缓存 ================ -->
+<section id="cache">
+  <h2 class="section-title">3. 月度双缓存</h2>
+
+  <div class="flow">
+    <div class="flow-box orange">冷启动</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-box green">①-⑥ basic</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-box purple">⑦-⑩ 续算</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-box highlight">缓存<br>basic + full</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-box orange">每日清理<br>ST/停牌/更名</div>
+  </div>
+
+  <p>每月第一次调用冷启动，一次算两个池子。当月内缓存命中后，<code>_daily_cleanup</code> 重新检查ST/停牌/名称（月内可能变化的3个条件）。</p>
+</section>
+
+<!-- ================ 4. 概念池 ================ -->
+<section id="concept">
+  <h2 class="section-title">4. 概念池构建</h2>
+  <p><code>get_concept_filter_pool()</code> 从 basic 缓存（~3400只）找涨停股，两路合并：</p>
+  <ol>
+    <li><strong>昨涨停</strong>：昨日涨停股概念分布取前4</li>
+    <li><strong>今竞价</strong>：09:15-09:25竞价涨停股概念，按竞价的成交量加权取前4</li>
+  </ol>
+  <p>合并去重存入 <code>g.concept_pool</code>。</p>
+</section>
+
+<!-- ================ 5. 风控 ================ -->
+<section id="risk">
+  <h2 class="section-title">5. 微观结构风控</h2>
+  <p>每日09:24运行，四维度评分→仓位系数：</p>
+  <div class="meter">
+    <span class="label">趋势强度</span>
+    <div class="track"><div class="fill" style="width:60%;background:var(--accent)"></div></div>
+    <span class="val">40</span>
+  </div>
+  <div class="meter">
+    <span class="label">动量疲劳</span>
+    <div class="track"><div class="fill" style="width:100%;background:var(--accent2)"></div></div>
+    <span class="val">30</span>
+  </div>
+  <div class="meter">
+    <span class="label">波动调整</span>
+    <div class="track"><div class="fill" style="width:75%;background:var(--orange)"></div></div>
+    <span class="val">20</span>
+  </div>
+  <div class="meter">
+    <span class="label">微观结构</span>
+    <div class="track"><div class="fill" style="width:80%;background:var(--gold)"></div></div>
+    <span class="val">10</span>
+  </div>
+
+  <div class="formula">
+    <div class="expr">仓位系数 = (趋势 + 动量 + 波动 + 微观) / 100 × 波动系数</div>
+    <div class="expr">极端风控：资金出逃≤30% / 盘中急跌≤30% / 午间大跌≤50%</div>
+  </div>
+</section>
+
+<!-- ================ 6. 六维评估系统 ================ -->
+<section id="sixdim">
+  <h2 class="section-title">6. 六维微观结构评估系统 — 详解</h2>
+
+  <p>这是策略的选股核心。对每只候选股票过去<strong>80个交易日</strong>的K线，计算<strong>60+个技术指标</strong>，然后检测6种组合形态。</p>
+
+  <!-- 整体流程可视化 -->
+  <div class="card">
+    <div class="card-title">整体评估流程</div>
+    <div class="flow">
+      <div class="flow-box green">80日K线<br><small>OHLCV</small></div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box highlight">计算60+指标<br><small>calculate_micro_structure</small></div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box orange">震仓识别<br><small>跳过横盘</small></div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box purple">6种组合检测<br><small>combo_3→...→combo_6</small></div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box red">开盘涨幅过滤<br><small>combo_3:3-7% 其他>1%</small></div>
+    </div>
+  </div>
+
+  <!-- 5大类指标 -->
+  <h3>6.1 五大类技术指标</h3>
+
+  <div class="card" style="border-left: 3px solid var(--accent);">
+    <div class="card-title">① 均线系统</div>
+    <p><span class="indicator-box">MA5</span><span class="indicator-box">MA10</span><span class="indicator-box">MA20</span><span class="indicator-box">MA60</span></p>
+    <p>每根均线计算<strong>斜率</strong>（5日变化率）和<strong>加速度</strong>（斜率变化）：</p>
+    <pre>ma5_slope = (MA5&#x2082; - MA5&#x2081;) / MA5&#x2081;  ← 均线上升速度
+ma5_accel = ma5_slope&#x2082; - ma5_slope&#x2081;  ← 加速还是减速</pre>
+    <p><strong>均线发散度</strong> <code>ma_convergence</code> = MA5/10/20/60 的标准差 ÷ 均值 —— 值小说明均线粘合（即将选择方向），值大说明已经发散（趋势确立）。</p>
+    <p><strong>均线间距比</strong> <code>ma_spread_ratio</code> = |MA5-MA10| ÷ |MA10-MA20| —— 识别均线从粘合到发散的转折点。</p>
+    <p><strong>价格-均线角度</strong> <code>price_ma_angle</code> = arctan(偏离度 × 20) × 180/π —— 将价格偏离MA20的程度转为角度，>25° 表示陡峭上攻。</p>
+  </div>
+
+  <div class="card" style="border-left: 3px solid var(--accent2);">
+    <div class="card-title">② 成交量分析</div>
+    <p><span class="indicator-box">volume_ratio</span><span class="indicator-box">volume_stack_days</span><span class="indicator-box">volume_pulse</span></p>
+    <p><strong>量比</strong> <code>volume_ratio</code> = 当日成交量 ÷ MA5均量 —— >1.3 放量，>3.0 脉冲。</p>
+    <p><strong>量能堆叠天数</strong> <code>volume_stack_days</code> —— 连续放量的天数（5日窗口内），≥2天说明资金持续流入。</p>
+    <p><strong>均量线金叉</strong> <code>volume_ma_golden</code> —— MA5量上穿MA20量，中期量能启动信号。</p>
+    <p><strong>缩量/放量脉冲</strong> <code>volume_pulse</code> —— 量比>3 且次一日<1.5，识别放量拉升后缩量整固。</p>
+    <p><strong>量比趋势</strong> <code>volume_ratio_trend</code> —— 量比3日均线的方向，判断量能是在持续还是衰减。</p>
+  </div>
+
+  <div class="card" style="border-left: 3px solid var(--gold);">
+    <div class="card-title">③ K线形态</div>
+    <p><span class="indicator-box">body_ratio</span><span class="indicator-box">upper_shadow</span><span class="indicator-box">lower_shadow</span><span class="indicator-box">hammer</span><span class="indicator-box">engulfing</span></p>
+    <p><strong>实体比</strong> <code>body_ratio</code> = |收盘-开盘| ÷ (最高-最低) —— 实体越大说明力量越强。</p>
+    <p><strong>上下影线比</strong> 上影线占比、下影线占比 —— 识别抛压/支撑。</p>
+    <p><strong>锤子线</strong> <code>hammer</code> —— 下影线>50% + 实体<30% + 上影线<10%，底部反转信号。</p>
+    <p><strong>吞没形态</strong> <code>engulfing</code> —— 今日阳线完全包裹昨日阴线，强烈看涨。</p>
+    <p><strong>收盘位置</strong> <code>close_position</code> —— 收盘价在当日波幅中的百分位，>80%说明收在高位（强势）。</p>
+    <p><strong>低开高走</strong> <code>low_open_high_close</code> —— 开盘位于下30% + 收盘位于上60%，资金承接有力。</p>
+    <pre>
+    锤子线:    吞没形态:
+    &#x2571;&#x2571;&#x2571;        ████
+     ███        █  █
+    █████       █  █
+    &#x2571;&#x2571;&#x2571;        ████    (次日)</pre>
+  </div>
+
+  <div class="card" style="border-left: 3px solid var(--green);">
+    <div class="card-title">④ 价量关系</div>
+    <p><span class="indicator-box">divergence_bottom</span><span class="indicator-box">price_volume_healthy</span></p>
+    <p><strong>底部背离</strong> <code>divergence_bottom</code> —— 价格创20日新低，但成交量不是20日最低（放量触底）。抄底信号。</p>
+    <p><strong>健康上涨</strong> <code>price_volume_healthy</code> —— 涨 + 放量同步，上涨有量能支撑。</p>
+  </div>
+
+  <div class="card" style="border-left: 3px solid var(--red);">
+    <div class="card-title">⑤ 经典指标</div>
+    <p><span class="indicator-box">RSI14</span><span class="indicator-box">MACD</span></p>
+    <p><strong>RSI14</strong> —— 手动计算（非talib，避免未来数据），用于判断超买超卖。</p>
+    <p><strong>MACD</strong> —— DIF(12EMA-26EMA) / DEA(9EMA) / MACD柱(2×(DIF-DEA))，判断趋势方向和动能变化。</p>
+  </div>
+
+  <!-- 震仓识别 -->
+  <h3>6.2 震仓识别（跳过横盘股）</h3>
+  <div class="card" style="border-left: 3px solid var(--orange);">
+    <p>在评估之前先检查，被识别的直接跳过：</p>
+    <div class="cond-grid">
+      <div class="cond-item">均线交叉 ≥ 2次（6日内MA5上下穿MA20）</div>
+      <div class="cond-item">RSI在40-60且5日标准差 < 5（混沌）</div>
+      <div class="cond-item">10日振幅 < 4%（横盘）</div>
+      <div class="cond-item" style="border-color:var(--green);background:#14532d44;">
+        <strong>三个同时满足 → 震仓，跳过</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- 评分机制 -->
+  <h3>6.3 评分机制</h3>
+  <p>每种组合包含<strong>核心条件</strong>（必须全部满足）和<strong>边缘条件</strong>（越多越好）：</p>
+  <div class="formula">
+    <div class="expr">加权评分 = (核心满足数/总数 × 3 + 边缘满足数/总数 × 1) / 4 × 100</div>
+    <p>命中条件：核心全部满足 <strong>且</strong> 加权评分 ≥ 90</p>
+  </div>
+
+</section>
+
+<!-- ================ 7-12. 六种组合 ================ -->
+<!-- combo_3 -->
+<section id="combo3">
+  <h2 class="section-title">7. 组合一：突破型放量启动（combo_3）</h2>
+  <div class="card">
+    <div class="card-title">适用场景</div>
+    <p>均线从粘合转为发散，股价放量大涨突破盘整区。这是趋势加速信号，<strong>优先级最高</strong>。</p>
+  </div>
+
+  <h4>K线示意图</h4>
+  <pre>
+          ██  ← 涨>4%放量突破
+         ░░
+    ████ ░░       MA5 ──
+    ░░ ░░░░       MA10 ──
+    ░░░░░░░       MA20 ──
+  ░░░░░░░░░░
+  ← 均线粘合 →    ← 发散 →</pre>
+
+  <h4>条件明细</h4>
+  <div class="cond-grid">
+    <div class="cond-item pass"><span class="ck">✅</span>涨幅 > 4%（核心）</div>
+    <div class="cond-item pass"><span class="ck">✅</span>量比 > 1.3（核心）</div>
+    <div class="cond-item pass"><span class="ck">✅</span>均线收敛度 < 0.025（核心）</div>
+    <div class="cond-item pass"><span class="ck">✅</span>价格-角度 > 25°（核心）</div>
+    <div class="cond-item"><span class="ck">○</span>均线间距比 > 1.8（边缘）</div>
+    <div class="cond-item"><span class="ck">○</span>实体占比 > 50%（边缘）</div>
+    <div class="cond-item"><span class="ck">○</span>吞没形态（边缘）</div>
+    <div class="cond-item"><span class="ck">○</span>收盘位于上80%（边缘）</div>
+    <div class="cond-item"><span class="ck">○</span>量能堆叠 ≥ 2天（边缘）</div>
+    <div class="cond-item"><span class="ck">○</span>无放量脉冲（边缘）</div>
+  </div>
+  <p><strong>开盘要求</strong>：当日开盘涨幅 3%~7%</p>
+</section>
+
+<!-- combo_4 -->
+<section id="combo4">
+  <h2 class="section-title">8. 组合二：主升浪回踩低吸（combo_4）</h2>
+  <div class="card">
+    <div class="card-title">适用场景</div>
+    <p>股票已处于多头排列，价格回踩MA10附近企稳，成交量缩小。这是趋势中继的买点。</p>
+  </div>
+
+  <h4>K线示意图</h4>
+  <pre>
+        ████    ← 高位
+       ░░░░
+    ████░░      ← 回踩MA10
+    ░░          MA5 ──
+    ░░          MA10 ──
+    ░░          MA20 ──</pre>
+
+  <h4>条件明细</h4>
+  <div class="cond-grid">
+    <div class="cond-item pass"><span class="ck">✅</span>close > MA5 > MA10 > MA20（核心）</div>
+    <div class="cond-item pass"><span class="ck">✅</span>回踩MA10 ± 3%（核心）</div>
+    <div class="cond-item pass"><span class="ck">✅</span>MA20斜率 > 0（核心）</div>
+    <div class="cond-item pass"><span class="ck">✅</span>量比 < 0.8（核心）</div>
+    <div class="cond-item"><span class="ck">○</span>下影线 > 35%（边缘）</div>
+    <div class="cond-item"><span class="ck">○</span>收盘位于中上（边缘）</div>
+    <div class="cond-item"><span class="ck">○</span>高于MA2%以上（边缘）</div>
+  </div>
+  <p><strong>开盘要求</strong>：> 1%</p>
+</section>
+
+<!-- combo_2 -->
+<section id="combo2">
+  <h2 class="section-title">9. 组合三：洗盘期缩量回调（combo_2）</h2>
+  <div class="card">
+    <div class="card-title">适用场景</div>
+    <p>缩量回调至MA10以下但MA20以上，RSI在中性区间。识别"健康回调"。</p>
+  </div>
+
+  <h4>条件明细</h4>
+  <div class="cond-grid">
+    <div class="cond-item pass"><span class="ck">✅</span>回踩MA10下方2-5%（核心）</div>
+    <div class="cond-item pass"><span class="ck">✅</span>仍在MA20之上（核心）</div>
+    <div class="cond-item pass"><span class="ck">✅</span>RSI 45-60（核心）</div>
+    <div class="cond-item"><span class="ck">○</span>MA5/MA10 > MA20（边缘）</div>
+    <div class="cond-item"><span class="ck">○</span>量比 < 0.7（边缘）</div>
+    <div class="cond-item"><span class="ck">○</span>长下影线（边缘）</div>
+  </div>
+  <p><strong>开盘要求</strong>：> 1%</p>
+</section>
+
+<!-- combo_1 -->
+<section id="combo1">
+  <h2 class="section-title">10. 组合四：吸筹期地量地价（combo_1）</h2>
+  <div class="card">
+    <div class="card-title">适用场景</div>
+    <p>价格横盘靠近MA20，RSI偏低，成交量极度萎缩。识别主力低位吸筹。</p>
+  </div>
+
+  <h4>条件明细</h4>
+  <div class="cond-grid">
+    <div class="cond-item pass"><span class="ck">✅</span>价格距MA20 ± 3%（核心）</div>
+    <div class="cond-item pass"><span class="ck">✅</span>RSI < 40（核心）</div>
+    <div class="cond-item pass"><span class="ck">✅</span>地量（量<MA20量×0.6）（核心）</div>
+    <div class="cond-item"><span class="ck">○</span>MA20斜率回升（边缘）</div>
+    <div class="cond-item"><span class="ck">○</span>均线高度收敛（边缘）</div>
+    <div class="cond-item"><span class="ck">○</span>锤子线/底部背离（边缘）</div>
+  </div>
+  <p><strong>开盘要求</strong>：> 1%</p>
+</section>
+
+<!-- combo_5 -->
+<section id="combo5">
+  <h2 class="section-title">11. 组合五：极端超跌反弹（combo_5）</h2>
+  <div class="card">
+    <div class="card-title">适用场景</div>
+    <p>短期暴跌（5日>6%或RSI<28）且远离MA60，捕捉超跌反弹机会。</p>
+  </div>
+
+  <h4>条件明细</h4>
+  <div class="cond-grid">
+    <div class="cond-item pass"><span class="ck">✅</span>5日跌>6% 或 RSI<28（核心）</div>
+    <div class="cond-item pass"><span class="ck">✅</span>缩量（地量或量<MA20量×50%）（核心）</div>
+    <div class="cond-item pass"><span class="ck">✅</span>低于MA60 -6%以下（核心）</div>
+    <div class="cond-item"><span class="ck">○</span>均线收敛（边缘）</div>
+    <div class="cond-item"><span class="ck">○</span>首次反弹翻红（边缘）</div>
+    <div class="cond-item"><span class="ck">○</span>锤子线/吞没反转（边缘）</div>
+  </div>
+  <p><strong>开盘要求</strong>：> 1%</p>
+</section>
+
+<!-- combo_6 -->
+<section id="combo6">
+  <h2 class="section-title">12. 组合六：标准多头排列（combo_6，备用）</h2>
+  <div class="card">
+    <div class="card-title">适用场景</div>
+    <p>当前5种组合均未命中时的兜底方案。均线多头、量能健康、开盘较强即可。</p>
+  </div>
+
+  <h4>条件明细</h4>
+  <div class="cond-grid">
+    <div class="cond-item pass"><span class="ck">✅</span>MA5 > MA10 > MA20（核心）</div>
+    <div class="cond-item pass"><span class="ck">✅</span>close > MA5（核心）</div>
+    <div class="cond-item pass"><span class="ck">✅</span>MA20向上（核心）</div>
+    <div class="cond-item pass"><span class="ck">✅</span>量比 > 1.0（核心）</div>
+    <div class="cond-item"><span class="ck">○</span>需满足≥4项：收盘偏强、实体适中、上影线短、MACD>0、均量线多头、RSI健康</div>
+  </div>
+</section>
+
+<!-- ================ 13. 买入 ================ -->
+<section id="buy">
+  <h2 class="section-title">13. 买入流程</h2>
+  <pre>
+09:28 buy()
+  → buy_qs_mode()
+    1. 从六维评估选出的TOP N，过滤已持仓/已失败
+    2. 可用槽位 = max(5 × 仓位系数, 1) - 当前持仓
+    3. 资金均分：base_value = 总资产 × 仓位系数 / 最大持仓
+    4. 逐只 check_and_buy_stock()
+       → 排除已涨停/停牌/ST/资金不足
+       → order_target_value() 买入
+       → record_qs_buy() 初始化ATR止损</pre>
+</section>
+
+<!-- ================ 14. 卖出 ================ -->
+<section id="sell">
+  <h2 class="section-title">14. 卖出 — ATR14跟踪止损</h2>
+
+  <h3>开盘止损 09:27</h3>
+  <p>低开 ≤ -5% → 立即卖出。</p>
+
+  <h3>ATR14跟踪止损（核心）</h3>
+  <div class="formula">
+    <div class="expr">止损价 = 持仓期间最高价 - ATR14 × 1.5</div>
+  </div>
+  <p>买入时初始化，盘中每分钟检查。最高价上涨→止损线上移（只上不下）。波动大时止损宽，波动小时止损紧，自适应市场状态。</p>
+
+  <h3>尾盘强制 14:30</h3>
+  <p>持有满10天或尾盘跌停 → 强制卖出。</p>
+
+  <h3>概念炸板联动</h3>
+  <p>同概念持仓3只以上涨停打开 → 批量卖出。</p>
+</section>
+
+<!-- ================ 15. 时间线 ================ -->
+<section id="schedule">
+  <h2 class="section-title">15. 交易日时间线</h2>
+  <div class="timeline">
+    <div class="timeline-item"><div class="time">09:24</div><div class="desc">风控：四维度评分 → 仓位系数</div></div>
+    <div class="timeline-item"><div class="time">09:25</div><div class="desc">选股：缓存池 → 概念池 → 六维评估 → TOP N</div></div>
+    <div class="timeline-item"><div class="time">09:27</div><div class="desc">开盘止损检查</div></div>
+    <div class="timeline-item"><div class="time">09:28</div><div class="desc">买入</div></div>
+    <div class="timeline-item"><div class="time">09:30~14:30</div><div class="desc">盘中：ATR止损/封板检查/炸板监控/波动率</div></div>
+    <div class="timeline-item"><div class="time">11:30</div><div class="desc">午间风控</div></div>
+    <div class="timeline-item"><div class="time">14:30</div><div class="desc">尾盘强制卖出</div></div>
+    <div class="timeline-item"><div class="time">15:01~15:05</div><div class="desc">盘后日志→持仓汇总→日终重置</div></div>
+  </div>
+</section>
+
+<footer>
+  基于聚宽（JoinQuant）回测框架 · 原帖 ID: 74997 / 72495<br>
+  精简优化为纯趋势股策略 · 双缓存 + 六维评估 + ATR14跟踪止损
+</footer>
+
+</div>
+</body>
+</html>

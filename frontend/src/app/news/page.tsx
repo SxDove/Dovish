@@ -1,108 +1,157 @@
 "use client";
 
 import { useState, useEffect } from "react";
-
-const API = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+import { getApiUrl } from "@/lib/get-api-url";
+const API = getApiUrl();
 
 interface NewsItem {
-  title: string; content: string; publish_time: string;
-  source: string; url: string;
+  title: string;
+  time: string;
+  source: string;
+  url: string;
+  content: string;
+  category: string;
 }
 
-interface CanslimStock {
-  code: string; name: string;
-}
-
-const SOURCE_COLORS: Record<string, string> = {
-  "财联社": "bg-cyan-100 text-cyan-700",
-  "证券时报": "bg-blue-100 text-blue-700",
-  "每日经济新闻": "bg-rose-100 text-rose-700",
-  "第一财经": "bg-purple-100 text-purple-700",
-};
+const CATEGORY_OPTIONS = [
+  { label: "全部", value: "" },
+  { label: "全球", value: "全球" },
+  { label: "股票", value: "股票" },
+  { label: "基金", value: "基金" },
+  { label: "期货", value: "期货" },
+];
 
 export default function NewsPage() {
-  const [code, setCode] = useState("");
   const [news, setNews] = useState<NewsItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [input, setInput] = useState("");
-  const [canslimStocks, setCanslimStocks] = useState<CanslimStock[]>([]);
+  const [category, setCategory] = useState("");
+  const [error, setError] = useState("");
 
-  const fetchNews = async (c: string) => {
+  const fetchNews = async (cat: string) => {
     setLoading(true);
+    setError("");
     try {
-      const res = await fetch(`${API}/api/news/search?stock_code=${c}&limit=10`);
+      const params = new URLSearchParams({ limit: "50" });
+      if (cat) params.set("category", cat);
+      const res = await fetch(`${API}/api/global-news?${params}`);
       const data = await res.json();
-      setNews(data.results || []);
-    } catch {} finally { setLoading(false); }
+      if (data.error) {
+        setError(data.error);
+      } else {
+        setNews(data.news || []);
+      }
+    } catch (e: any) {
+      setError(e.message || "请求失败");
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
-    fetch(`${API}/api/canslim/screen`).then(r => r.json()).then(d => {
-      const stocks = (d.stocks || []).map((s: any) => ({ code: s.code, name: s.name }));
-      setCanslimStocks(stocks);
-      if (stocks.length > 0) {
-        setCode(stocks[0].code);
-        setInput(stocks[0].code);
-        fetchNews(stocks[0].code);
-      }
-    }).catch(() => {});
-  }, []);
+    fetchNews(category);
+    // 每60秒自动刷新
+    const timer = setInterval(() => fetchNews(category), 60000);
+    return () => clearInterval(timer);
+  }, [category]);
 
   return (
     <div className="space-y-4">
+      {/* 标题 */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold">新闻面</h1>
-          <p className="text-sm text-accent-light mt-1">CANSLIM 选股 · 个股新闻</p>
+          <h1 className="text-xl font-bold">📰 全球资讯</h1>
+          <p className="text-sm text-accent-light mt-1">东财 7×24 快讯 · 每分钟自动刷新</p>
         </div>
-        <div className="flex items-center gap-2">
-          <input value={input} onChange={e => setInput(e.target.value)}
-            onKeyDown={e => e.key === "Enter" && code && (setCode(input), fetchNews(input))}
-            placeholder="股票代码" className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm w-28 outline-none" />
-          <button onClick={() => code && (setCode(input), fetchNews(input))}
-            disabled={loading}
-            className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700 disabled:opacity-50">
-            {loading ? "..." : "搜索"}
-          </button>
-        </div>
+        <button
+          onClick={() => fetchNews(category)}
+          disabled={loading}
+          className="px-3 py-1.5 text-xs border border-border rounded-lg hover:bg-surface-hover disabled:opacity-50"
+        >
+          {loading ? "加载中..." : "🔄 刷新"}
+        </button>
       </div>
 
-      {canslimStocks.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {canslimStocks.map(s => (
-            <button key={s.code} onClick={() => (setCode(s.code), setInput(s.code), fetchNews(s.code))}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap
-                ${code === s.code ? "bg-blue-600 text-white" : "bg-surface border border-border text-accent-light hover:border-blue-300"}`}>
-              {s.name}
-            </button>
-          ))}
+      {/* 分类过滤 */}
+      <div className="flex flex-wrap gap-2">
+        {CATEGORY_OPTIONS.map((opt) => (
+          <button
+            key={opt.value}
+            onClick={() => setCategory(opt.value)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors
+              ${category === opt.value
+                ? "bg-blue-600 text-white"
+                : "bg-surface border border-border text-accent-light hover:border-blue-300"
+              }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
+      {/* 错误提示 */}
+      {error && (
+        <div className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+          ⚠️ {error}
         </div>
       )}
 
+      {/* 新闻列表 */}
       <div className="rounded-xl border border-border bg-surface overflow-hidden">
-        {loading ? (
-          <div className="text-center py-16 text-accent-light text-sm">加载中...</div>
+        {loading && news.length === 0 ? (
+          <div className="text-center py-16 text-accent-light text-sm">
+            <div className="animate-spin inline-block w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full mb-2"></div>
+            <p>加载中...</p>
+          </div>
         ) : news.length === 0 ? (
           <div className="text-center py-16 text-accent-light text-sm">
             <p className="text-2xl mb-2">📭</p>
-            <p>暂无新闻数据</p>
+            <p>暂无快讯数据</p>
           </div>
         ) : (
           <div className="divide-y divide-border/60">
             {news.map((item, i) => (
               <div key={i} className="px-4 py-3 hover:bg-surface-hover transition-colors">
-                <a href={item.url} target="_blank" rel="noopener noreferrer"
-                  className="text-foreground font-medium text-sm hover:text-blue-600 transition-colors block mb-1 leading-relaxed">
-                  {item.title}
-                </a>
-                {item.content && (
-                  <p className="text-xs text-accent-light mb-1.5 line-clamp-2 leading-relaxed">{item.content}</p>
-                )}
-                <div className="flex items-center gap-2 text-xs">
-                  <span className={`px-1.5 py-0.5 rounded font-medium ${SOURCE_COLORS[item.source] || "bg-gray-100 text-gray-600"}`}>
-                    {item.source || "未知"}
-                  </span>
-                  <span className="text-accent-light/60">{item.publish_time}</span>
+                <div className="flex items-start gap-3">
+                  {/* 时间 */}
+                  <div className="flex-shrink-0 w-16 text-right">
+                    <span className="text-xs text-accent-light/60 font-mono">
+                      {item.time ? item.time.slice(11, 16) : ""}
+                    </span>
+                  </div>
+                  
+                  {/* 内容 */}
+                  <div className="flex-1 min-w-0">
+                    {item.url ? (
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-foreground font-medium text-sm hover:text-blue-600 transition-colors block mb-1 leading-relaxed"
+                      >
+                        {item.title}
+                      </a>
+                    ) : (
+                      <p className="text-foreground font-medium text-sm mb-1 leading-relaxed">
+                        {item.title}
+                      </p>
+                    )}
+                    {item.content && (
+                      <p className="text-xs text-accent-light mb-1.5 line-clamp-2 leading-relaxed">
+                        {item.content}
+                      </p>
+                    )}
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="px-1.5 py-0.5 rounded font-medium bg-blue-100 text-blue-700">
+                        {item.source || "东财"}
+                      </span>
+                      {item.category && (
+                        <span className="px-1.5 py-0.5 rounded font-medium bg-gray-100 text-gray-600">
+                          {item.category}
+                        </span>
+                      )}
+                      <span className="text-accent-light/60">{item.time}</span>
+                    </div>
+                  </div>
                 </div>
               </div>
             ))}
@@ -110,8 +159,9 @@ export default function NewsPage() {
         )}
       </div>
 
+      {/* 底部统计 */}
       <div className="text-xs text-accent-light/50 text-center py-1">
-        {news.length > 0 ? `共 ${news.length} 条 · ${code}` : canslimStocks.length > 0 ? `加载中，请选择股票` : ""}
+        {news.length > 0 ? `共 ${news.length} 条快讯` : ""}
       </div>
     </div>
   );

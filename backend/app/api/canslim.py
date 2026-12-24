@@ -1,7 +1,7 @@
 """
 CANSLIM 选股 API
 
-GET  /api/canslim/screen    → 全市场扫描，返回 Top 20 详细打分
+GET  /api/canslim/screen    → 全市场扫描，返回 ≥5 分全部结果
 GET  /api/canslim/progress  → 扫描进度（用于前端进度条轮询）
 POST /api/canslim/refresh   → 强制刷新缓存
 """
@@ -27,6 +27,7 @@ def get_canslim_screen(force: bool = False, date: str = None):
     result = canslim_screen(force_refresh=force, date=date)
     return {
         "stocks": result["stocks"],
+        "stocks_all": result.get("stocks_all", result["stocks"]),
         "meta": result["meta"],
     }
 
@@ -85,10 +86,11 @@ def lookup_stock(code: str):
                     if need_refresh:
                         logger.info(f"缓存中 {code} 财务数据缺失，重新获取财务数据")
                         try:
-                            from app.services.canslim import _fetch_financial_single, _calc_score
+                            from app.services.canslim import _fetch_financial_single, _fetch_chart_single, _calc_score
                             # 只重取财务数据
                             fin = _fetch_financial_single(code)[1]
                             if fin.get("np_cut_yoy") is not None or fin.get("roe") is not None:
+                                chart = _fetch_chart_single(code)[1]
                                 # 财务数据补全成功，重新打分
                                 stock = dict(s)
                                 details = dict(stock.get("details", {}))
@@ -101,8 +103,7 @@ def lookup_stock(code: str):
                                 industry = stock.get("industry", "")
                                 score_val, new_details = _calc_score(
                                     code, stock["name"], circ_mv, turnover, rps, market_ok, fin,
-                                    {"near_high_ratio": details.get("N", {}).get("near_high_ratio", 0),
-                                     "gain_from_low": details.get("N", {}).get("gain_from_low", 0)},
+                                    chart,
                                     industry=industry, top_sectors=set()
                                 )
                                 # 保留原始缓存中的非财务维度（G 板块/M 大势/N 形态/S 市值/L 强度/I 换手）
@@ -119,6 +120,22 @@ def lookup_stock(code: str):
                                 return {"found": True, "stock": stock, "meta": data.get("meta", {}), "cache_date": d}
                         except Exception as e:
                             logger.warning(f"缓存 {code} 财务数据刷新失败: {e}")
+                    # 缓存有数据但可能缺动量，补一下
+                    try:
+                        from app.services.canslim import _fetch_chart_single
+                        _chart = _fetch_chart_single(code)[1]
+                        _mom = _chart.get("momentum_score", 0)
+                        if _mom != 0:
+                            _details = dict(s.get("details", {}))
+                            _details["I"] = {
+                                "pass": bool(_mom >= 0.2), "value": f"{_mom:.4f}",
+                                "desc": "25日动量（年化×R²，五福算法）", "threshold": "≥0.2",
+                                "momentum_annualized": _chart.get("momentum_annualized", 0),
+                                "momentum_r2": _chart.get("momentum_r2", 0), "momentum_score": _mom,
+                            }
+                            s = dict(s)
+                            s["details"] = _details
+                    except: pass
                     return {"found": True, "stock": s, "meta": data.get("meta", {}), "cache_date": d}
             break
     # 实时计算单只
@@ -126,7 +143,7 @@ def lookup_stock(code: str):
     try:
         from app.services.canslim import (_batch_calc_rps_fast, _fetch_financial_single,
                                           _fetch_chart_single, _check_market_trend, _calc_score,
-                                          TOP_N, MIN_MARKET_CAP, MAX_MARKET_CAP, TURNOVER_MIN, TURNOVER_MAX)
+                                          MIN_MARKET_CAP, MAX_MARKET_CAP)
         from app.tushare_client import get_client
         import numpy as np
 
@@ -218,7 +235,6 @@ def lookup_stock(code: str):
             "top_n": 1,
             "rps_window": "IBD三窗口(250d*63%+125d*21%+50d*16%)",
             "market_cap_range": f"{MIN_MARKET_CAP/1e8:.0f}亿 ~ {MAX_MARKET_CAP/1e8:.0f}亿（流通市值）",
-            "turnover_range": f"{TURNOVER_MIN*100:.0f}% ~ {TURNOVER_MAX*100:.0f}%",
             "market_ok": bool(market_ok),
             "market_tip": "市场处于均线上方，适合操作" if market_ok else "沪深300在200日均线下方，市场偏弱，谨慎操作",
             "data_source": "tushare",

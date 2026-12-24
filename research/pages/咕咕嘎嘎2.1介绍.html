@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>咕咕嘎嘎 ETF 策略 v2.1 — 形态精选+强度排名+自然换仓</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --card: #1a1d27;
+    --border: #2a2d3a;
+    --text: #e1e4ed;
+    --dim: #8b8fa3;
+    --accent: #6c8aff;
+    --green: #34d399;
+    --red: #f87171;
+    --yellow: #fbbf24;
+    --purple: #a78bfa;
+    --cyan: #22d3ee;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.8;
+    padding: 30px;
+  }
+  .container { max-width: 960px; margin: 0 auto; }
+
+  /* Header */
+  .header {
+    text-align: center;
+    padding: 50px 0 40px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 40px;
+  }
+  .header h1 {
+    font-size: 2em;
+    background: linear-gradient(135deg, var(--accent), var(--purple));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .header .sub {
+    color: var(--dim);
+    margin-top: 8px;
+    font-size: 0.95em;
+  }
+
+  /* Card */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px 32px;
+    margin-bottom: 24px;
+  }
+  .card h2 {
+    font-size: 1.2em;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .card h2 .badge {
+    font-size: 0.6em;
+    font-weight: 600;
+    padding: 2px 12px;
+    border-radius: 20px;
+    background: rgba(108,138,255,0.15);
+    color: var(--accent);
+  }
+  .card p, .card li { color: var(--dim); }
+  .card ul { padding-left: 20px; }
+  .card li { margin-bottom: 6px; }
+
+  /* Flow */
+  .flow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 20px 0;
+  }
+  .flow-step {
+    background: rgba(108,138,255,0.1);
+    border: 1px solid rgba(108,138,255,0.25);
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-size: 0.85em;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+  .flow-arrow { color: var(--dim); font-size: 1.2em; }
+
+  /* Tag / Pill */
+  .tag {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 14px;
+    font-size: 0.78em;
+    font-weight: 500;
+  }
+  .tag-green { background: rgba(52,211,153,0.12); color: var(--green); }
+  .tag-red   { background: rgba(248,113,113,0.12); color: var(--red); }
+  .tag-yellow{ background: rgba(251,191,36,0.12); color: var(--yellow); }
+  .tag-purple{ background: rgba(167,139,250,0.12); color: var(--purple); }
+  .tag-cyan  { background: rgba(34,211,238,0.12); color: var(--cyan); }
+
+  /* Pattern boxes */
+  .pattern-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 640px) { .pattern-grid { grid-template-columns: 1fr; } }
+  .pattern-box {
+    background: rgba(255,255,255,0.02);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+  }
+  .pattern-box h3 {
+    font-size: 1em;
+    margin-bottom: 10px;
+  }
+  .pattern-box .cond {
+    font-size: 0.82em;
+    color: var(--dim);
+    line-height: 1.7;
+  }
+  .pattern-box .cond span {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.04);
+    font-family: 'Menlo', 'Consolas', monospace;
+    font-size: 0.92em;
+    color: var(--text);
+  }
+
+  /* Table */
+  .tbl { width: 100%; border-collapse: collapse; font-size: 0.85em; }
+  .tbl th {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 2px solid var(--border);
+    color: var(--dim);
+    font-weight: 500;
+  }
+  .tbl td {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    color: var(--dim);
+  }
+  .tbl td:first-child { font-family: monospace; color: var(--text); }
+  .tbl tr:hover td { background: rgba(255,255,255,0.02); }
+
+  /* Comparison */
+  .compare-row {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .compare-row .col {
+    flex: 1;
+    min-width: 200px;
+  }
+  .compare-row .col h3 { font-size: 0.95em; margin-bottom: 8px; }
+  .vs-badge {
+    display: inline-block;
+    padding: 1px 10px;
+    border-radius: 6px;
+    background: rgba(251,191,36,0.12);
+    color: var(--yellow);
+    font-size: 0.75em;
+    font-weight: 600;
+  }
+
+  /* ETF pool grid */
+  .pool-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 6px;
+    font-size: 0.82em;
+  }
+  .pool-grid .item {
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.02);
+  }
+  .pool-grid .item .code { font-family: monospace; color: var(--text); }
+  .pool-grid .item .name { color: var(--dim); }
+
+  .highlight {
+    background: rgba(108,138,255,0.08);
+    border-left: 3px solid var(--accent);
+    padding: 14px 18px;
+    border-radius: 0 8px 8px 0;
+    margin: 12px 0;
+    font-size: 0.88em;
+    color: var(--dim);
+  }
+
+  /* Sell rules */
+  .sell-flow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .sell-flow .box {
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 0.82em;
+    border: 1px solid var(--border);
+    text-align: center;
+  }
+  .sell-flow .box.red    { border-color: rgba(248,113,113,0.3); background: rgba(248,113,113,0.06); }
+  .sell-flow .box.green  { border-color: rgba(52,211,153,0.3);  background: rgba(52,211,153,0.06); }
+  .sell-flow .arrow { color: var(--dim); margin: 0 4px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<!-- ==================== HEADER ==================== -->
+<div class="header">
+  <h1>咕咕嘎嘎 ETF 策略 v2.1</h1>
+  <div class="sub">形态精选 + 强度排名 + 自然换仓 · 聚宽平台 · 单指持仓 · 每日13:00轮动</div>
+</div>
+
+<!-- ==================== 数据流 ==================== -->
+<div class="card">
+  <h2>🔁 核心数据流</h2>
+  <div class="flow">
+    <span class="flow-step">📦 ETF池<br><small>30只</small></span>
+    <span class="flow-arrow">→</span>
+    <span class="flow-step">🔍 形态判定<br><small>4种形态</small></span>
+    <span class="flow-arrow">→</span>
+    <span class="flow-step">🧹 硬过滤<br><small>跌4% + R²>0.4</small></span>
+    <span class="flow-arrow">→</span>
+    <span class="flow-step">📊 强度排名<br><small>1.0评分 0-30</small></span>
+    <span class="flow-arrow">→</span>
+    <span class="flow-step">🎯 取第1名<br><small>买入/换仓</small></span>
+  </div>
+  <div style="text-align:center;margin-top:12px;font-size:0.82em;color:var(--dim)">
+    形态判定通过 → 硬过滤不拦截 → 进入强度排名池 → 排名最高者买入
+  </div>
+</div>
+
+<!-- ==================== 形态系统 ==================== -->
+<div class="card">
+  <h2>📐 形态系统 <span class="badge">从2.0六维Combo精简为4种</span></h2>
+  <p style="margin-bottom:16px">ETF符合以下4种形态<b>任一</b>即通过形态判定。判定顺序：均线排列 → 缩量回踩 → 主升浪回踩低吸 → 兜底。</p>
+  <div class="pattern-grid">
+    <div class="pattern-box" style="border-color:rgba(52,211,153,0.3)">
+      <h3><span class="tag tag-green">#1 优先</span> 均线排列</h3>
+      <div class="cond">
+        源自 <code>combo_6</code> 标准多头排列<br>
+        <span>MA5 &gt; MA10 &gt; MA20</span><br>
+        <span>close &gt; MA5</span><br>
+        <span>MA20斜率 &gt; 0</span><br>
+        <span>量比 &gt; 1.0</span>
+      </div>
+    </div>
+    <div class="pattern-box" style="border-color:rgba(34,211,238,0.3)">
+      <h3><span class="tag tag-cyan">#2</span> 缩量回踩</h3>
+      <div class="cond">
+        源自 <code>combo_2</code> 洗盘期缩量回调<br>
+        <span>close 触碰 MA10（-5% ~ -2%）</span><br>
+        <span>close &gt; MA20</span><br>
+        <span>RSI(14) 45~60</span><br>
+        <span>量比 &lt; 0.7</span>
+      </div>
+    </div>
+    <div class="pattern-box" style="border-color:rgba(251,191,36,0.3)">
+      <h3><span class="tag tag-yellow">#3</span> 主升浪回踩低吸</h3>
+      <div class="cond">
+        源自 <code>combo_4</code> 主升浪回踩<br>
+        <span>close &gt; MA5 &gt; MA10 &gt; MA20</span><br>
+        <span>close 触碰 MA10（±3%内）</span><br>
+        <span>MA20斜率 &gt; 0</span><br>
+        <span>量比 &lt; 0.8</span>
+      </div>
+    </div>
+    <div class="pattern-box" style="border-color:rgba(167,139,250,0.3)">
+      <h3><span class="tag tag-purple">#4 兜底</span> 宽松多头</h3>
+      <div class="cond">
+        2.0 Fallback 兜底逻辑<br>
+        <span>MA5 &gt; MA10 &gt; MA20</span><br>
+        <span>close &gt; MA20</span><br>
+        <span>量比 &gt; 0.8</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 硬过滤 ==================== -->
+<div class="card">
+  <h2>🧹 硬过滤</h2>
+  <p>通过形态判定后，还需满足以下三个条件才进入排名池：</p>
+  <ul style="margin-top:10px">
+    <li><strong style="color:var(--red)">近3日跌幅 &lt; 4%</strong> — 最近3个交易日中，任何单日跌幅不超过4%，排除急跌暴跌标的</li>
+    <li><strong style="color:var(--cyan)">20日R² &gt; 0.4</strong> — 对数价格加权线性回归R²，衡量趋势线性强度，排除杂乱无章</li>
+    <li><del>价格 &gt; MA20</del> <span class="tag tag-green">已去掉</span> — 因各形态已自带价格位置约束，独立过滤只会缩小候选池</li>
+  </ul>
+</div>
+
+<!-- ==================== 强度排名 ==================== -->
+<div class="card">
+  <h2>📊 强度排名 <span class="badge">源自1.0</span></h2>
+  <p>通过形态+硬过滤的ETF，使用 <strong>咕咕嘎嘎1.0</strong> 的强度评分系统进行排序：</p>
+  <div class="highlight">
+    <strong>强度分 (0-30)</strong> = [归一化5日涨幅×0.5 + 归一化10日涨幅×0.3 + 归一化20日涨幅×0.2] × 3<br>
+    <small style="color:var(--dim)">归一化函数将涨幅映射到[0,10]区间（max=+15%, min=-10%）</small>
+  </div>
+  <p>排名最高者即为当日买入/持有目标，<strong>不再叠加任何RSI/趋势/成交量评分</strong>——形态判定负责选"对"的标的，强度分负责选"强"的标的。</p>
+</div>
+
+<!-- ==================== 交易规则 ==================== -->
+<div class="card">
+  <h2>📋 交易规则</h2>
+
+  <h3 style="font-size:0.95em;color:var(--green);margin-bottom:8px">🟢 买入</h3>
+  <ul>
+    <li>排名第1名 → 全仓买入</li>
+    <li>无持仓时，第1名直接开仓</li>
+  </ul>
+
+  <h3 style="font-size:0.95em;color:var(--red);margin:16px 0 8px">🔴 卖出</h3>
+  <p style="font-size:0.88em;color:var(--dim);margin-bottom:8px">只有两个卖出条件，按优先级排列：</p>
+  <div class="sell-flow">
+    <div class="box red">
+      <strong>① 乖离率过大</strong><br>
+      <small>MA20乖离 &gt; 10%</small>
+    </div>
+    <span class="arrow">或</span>
+    <div class="box green">
+      <strong>② 自然换仓</strong><br>
+      <small>持仓不是第1名<br>且第1名评分更高</small>
+    </div>
+  </div>
+  <div style="margin-top:12px;font-size:0.85em;color:var(--dim)">
+    <strong>删除了</strong>：阈值卖出(评分&lt;30)、破位卖出(价&lt;MA20×0.95)<br>
+    <strong>新增</strong>：乖离率过大卖出(MA20乖离&gt;10%)，防追高止盈
+  </div>
+
+  <h3 style="font-size:0.95em;color:var(--yellow);margin:16px 0 8px">🟡 自然换仓流程</h3>
+  <ul>
+    <li>持仓形态不达标(不在排名中) → 换入第1名</li>
+    <li>持仓乖离率&gt;10% → 卖出(换入第1名)</li>
+    <li>持仓在排名中但不是第1名，且第1名评分更高 → 换仓</li>
+    <li>持仓就是第1名 → 持有不动</li>
+    <li>无ETF通过形态判定 → <strong>清仓持现金</strong>（宁可空仓不硬买）</li>
+  </ul>
+</div>
+
+<!-- ==================== 与1.0/2.0的对比 ==================== -->
+<div class="card">
+  <h2>🔄 版本对比</h2>
+  <div class="compare-row">
+    <div class="col">
+      <h3>1.0 <span class="vs-badge">基础版</span></h3>
+      <ul style="font-size:0.82em;color:var(--dim)">
+        <li>趋势+RSI+强度三维评分</li>
+        <li>RSI(5/14)方向判断</li>
+        <li>神奇九转调整</li>
+        <li>多条件卖出(阈值/破位/轮动)</li>
+      </ul>
+    </div>
+    <div class="col">
+      <h3>2.0 <span class="vs-badge">末墨融合</span></h3>
+      <ul style="font-size:0.82em;color:var(--dim)">
+        <li>Combo六维评估+震仓过滤</li>
+        <li>顶背离扣分(量价/RSI/MACD)</li>
+        <li>全部6个combo逐一匹配</li>
+        <li>微结构特征工程</li>
+      </ul>
+    </div>
+    <div class="col">
+      <h3>2.1 <span class="vs-badge" style="background:rgba(52,211,153,0.12);color:var(--green)">精选版 ✦</span></h3>
+      <ul style="font-size:0.82em;color:var(--dim)">
+        <li>4种精选形态判定</li>
+        <li>近3日跌幅+R²双硬过滤</li>
+        <li>1.0强度分排名(去RSI/去九转)</li>
+        <li>自然换仓+乖离卖出</li>
+        <li><strong>代码量最小</strong>，逻辑最清晰</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== ETF池 ==================== -->
+<div class="card">
+  <h2>📦 ETF 池 <span class="badge">11大类 34只</span></h2>
+  <div class="pool-grid">
+    <div class="item"><span class="code">513310</span> <span class="name">中韩半导体ETF</span></div>
+    <div class="item"><span class="code">159516</span> <span class="name">半导体设备ETF</span></div>
+    <div class="item"><span class="code">159732</span> <span class="name">消费电子ETF</span></div>
+    <div class="item"><span class="code">588170</span> <span class="name">科创半导</span></div>
+    <div class="item"><span class="code">159995</span> <span class="name">芯片ETF华夏</span></div>
+    <div class="item"><span class="code">515880</span> <span class="name">通信ETF</span></div>
+    <div class="item"><span class="code">159611</span> <span class="name">电力ETF</span></div>
+    <div class="item"><span class="code">159326</span> <span class="name">电网设备ETF</span></div>
+    <div class="item"><span class="code">562500</span> <span class="name">机器人ETF</span></div>
+    <div class="item"><span class="code">516160</span> <span class="name">新能源ETF</span></div>
+    <div class="item"><span class="code">515790</span> <span class="name">光伏ETF</span></div>
+    <div class="item"><span class="code">159755</span> <span class="name">电池ETF广发</span></div>
+    <div class="item"><span class="code">159206</span> <span class="name">卫星ETF</span></div>
+    <div class="item"><span class="code">513120</span> <span class="name">港股创新药ETF</span></div>
+    <div class="item"><span class="code">159892</span> <span class="name">恒生医药ETF</span></div>
+    <div class="item"><span class="code">513180</span> <span class="name">恒生科技ETF</span></div>
+    <div class="item"><span class="code">513330</span> <span class="name">恒生互联ETF</span></div>
+    <div class="item"><span class="code">513520</span> <span class="name">日经225ETF</span></div>
+    <div class="item"><span class="code">513100</span> <span class="name">纳指ETF</span></div>
+    <div class="item"><span class="code">159509</span> <span class="name">纳指科技ETF</span></div>
+    <div class="item"><span class="code">513400</span> <span class="name">道琼斯ETF</span></div>
+    <div class="item"><span class="code">513500</span> <span class="name">标普500ETF</span></div>
+    <div class="item"><span class="code">159870</span> <span class="name">化工ETF</span></div>
+    <div class="item"><span class="code">501018</span> <span class="name">南方原油</span></div>
+    <div class="item"><span class="code">159985</span> <span class="name">豆粕ETF</span></div>
+    <div class="item"><span class="code">515220</span> <span class="name">煤炭ETF</span></div>
+    <div class="item"><span class="code">159518</span> <span class="name">标普油气ETF</span></div>
+    <div class="item"><span class="code">518880</span> <span class="name">黄金ETF</span></div>
+    <div class="item"><span class="code">161226</span> <span class="name">国投白银LOF</span></div>
+    <div class="item"><span class="code">512400</span> <span class="name">有色ETF</span></div>
+    <div class="item"><span class="code">159915</span> <span class="name">创业板ETF</span></div>
+    <div class="item"><span class="code">588080</span> <span class="name">科创50ETF</span></div>
+    <div class="item"><span class="code">512800</span> <span class="name">银行ETF</span></div>
+    <div class="item"><span class="code">512880</span> <span class="name">证券ETF</span></div>
+  </div>
+</div>
+
+<!-- ==================== 参数 ==================== -->
+<div class="card">
+  <h2>⚙️ 参数一览</h2>
+  <table class="tbl">
+    <tr><th>参数</th><th>值</th><th>说明</th></tr>
+    <tr><td>g.holdings_num</td><td>1</td><td>仅持1只ETF</td></tr>
+    <tr><td>g.min_trade_amount</td><td>5000</td><td>最小交易金额(元)</td></tr>
+    <tr><td>g.bias_sell_threshold</td><td>10%</td><td>MA20乖离率卖出阈值</td></tr>
+    <tr><td>R²阈值</td><td>0.4</td><td>20日对数价格加权R²</td></tr>
+    <tr><td>近3日跌幅上限</td><td>4%</td><td>单日最大允许跌幅</td></tr>
+    <tr><td>运行时间</td><td>13:00</td><td>每日午后交易</td></tr>
+  </table>
+</div>
+
+<!-- ==================== 设计思路 ==================== -->
+<div class="card">
+  <h2>💡 设计思路</h2>
+  <div class="highlight">
+    <strong>减法比加法更有价值。</strong> 从2.0到2.1去掉了 Combo 评估器的六维复杂度、震仓识别、顶背离扣分等"重型装备"，
+    只保留经过消融验证最有效的4种形态。判定通过后不再做任何加权评分，直接用1.0的强度分排名——
+    <strong style="color:var(--text)">形态决定"能不能买"，强度决定"买哪个"</strong>。
+  </div>
+  <ul style="margin-top:12px">
+    <li><strong>形态窄化池子</strong>— 4种形态确保只做有趋势/有规律/有缩量信号的ETF</li>
+    <li><strong>R²剔除杂音</strong>— 20日R²>0.4确保趋势是真实的线性运动，非随机游走</li>
+    <li><strong>跌幅过滤防踩雷</strong>— 近3日跌超4%的标的当天不碰</li>
+    <li><strong>自然换仓降摩擦</strong>— 只有更好的标的出现才换，不设阈值频繁进出</li>
+    <li><strong>乖离卖出防追高</strong>— 唯一的卖出条件，价格远离均线到10%以上时止盈锁定利润</li>
+  </ul>
+</div>
+
+<!-- ==================== Footer ==================== -->
+<div style="text-align:center;padding:30px 0;color:var(--dim);font-size:0.78em">
+  咕咕嘎嘎 ETF 策略 v2.1 · 基于聚宽(JoinQuant)平台 · 回测数据仅供参考
+</div>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>咕咕嘎嘎 v3.0 — 统一买点 × 池子分流</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --surface2: #1a1a24;
+    --border: #22222e;
+    --border-hover: #33334a;
+    --text: #e4e4ed;
+    --text2: #9999aa;
+    --text3: #666677;
+    --blue: #4b8bff;
+    --blue-bg: rgba(75,139,255,.12);
+    --purple: #9b7bfa;
+    --purple-bg: rgba(155,123,250,.12);
+    --green: #3bc98a;
+    --green-bg: rgba(59,201,138,.12);
+    --orange: #f7a04a;
+    --orange-bg: rgba(247,160,74,.12);
+    --red: #f56b6b;
+    --red-bg: rgba(245,107,107,.12);
+    --gold: #f0c040;
+    --gold-bg: rgba(240,192,64,.12);
+  }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.8;
+    overflow-x: hidden;
+  }
+  .bg-glow {
+    position: fixed; top: -50%; left: -20%; width: 140%; height: 140%;
+    background:
+      radial-gradient(ellipse at 25% 20%, rgba(75,139,255,.06) 0%, transparent 55%),
+      radial-gradient(ellipse at 70% 30%, rgba(155,123,250,.05) 0%, transparent 50%),
+      radial-gradient(ellipse at 50% 80%, rgba(59,201,138,.04) 0%, transparent 50%);
+    pointer-events: none; z-index: 0;
+  }
+  .container { max-width: 1040px; margin: 0 auto; padding: 0 28px; position: relative; z-index: 1; }
+
+  /* ====== Hero ====== */
+  .hero {
+    padding: 100px 0 70px; text-align: center;
+    background: linear-gradient(180deg, rgba(75,139,255,.05) 0%, transparent 100%);
+    border-bottom: 1px solid var(--border);
+  }
+  .hero-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 16px; border-radius: 20px;
+    background: var(--blue-bg); border: 1px solid rgba(75,139,255,.25);
+    font-size: 12px; font-weight: 600; color: var(--blue); letter-spacing: .4px; margin-bottom: 24px;
+  }
+  .hero-badge .dot {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--blue);
+    animation: pulse-dot 2s ease-in-out infinite;
+  }
+  @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:.3} }
+  .hero h1 {
+    font-size: clamp(38px, 6.5vw, 64px); font-weight: 900;
+    background: linear-gradient(135deg, #f0f0f8 0%, #7c9eff 35%, #9b7bfa 65%, #3bc98a 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    line-height: 1.1; margin-bottom: 14px; letter-spacing: -0.5px;
+  }
+  .hero .subtitle {
+    font-size: 17px; color: var(--text2); max-width: 720px; margin: 0 auto 32px;
+  }
+  .hero-stats {
+    display: flex; justify-content: center; gap: 40px; flex-wrap: wrap;
+  }
+  .hero-stat { text-align: center; }
+  .hero-stat .num { font-size: 30px; font-weight: 800; background: linear-gradient(135deg,var(--text),var(--blue)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+  .hero-stat .label { font-size: 12px; color: var(--text3); margin-top: 3px; letter-spacing: .3px; }
+
+  /* ====== Nav ====== */
+  .toc {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(10,10,15,.85); backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--border); padding: 12px 0;
+  }
+  .toc-inner {
+    display: flex; gap: 0; overflow-x: auto; scrollbar-width: none;
+    max-width: 1040px; margin: 0 auto; padding: 0 28px;
+  }
+  .toc-inner::-webkit-scrollbar { display: none; }
+  .toc a {
+    flex-shrink: 0; padding: 6px 16px; font-size: 13px; font-weight: 500;
+    color: var(--text3); text-decoration: none; border-radius: 8px;
+    transition: all .2s; white-space: nowrap;
+  }
+  .toc a:hover { color: var(--text); background: var(--surface2); }
+
+  /* ====== Cards & Sections ====== */
+  .section { padding: 48px 0; }
+  .section-title {
+    font-size: 22px; font-weight: 800; margin-bottom: 24px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .section-title .num {
+    width: 32px; height: 32px; border-radius: 10px; display: inline-flex;
+    align-items: center; justify-content: center;
+    background: var(--blue-bg); color: var(--blue); font-size: 15px; font-weight: 800;
+    flex-shrink: 0;
+  }
+
+  .card {
+    background: linear-gradient(145deg, var(--surface) 0%, var(--surface2) 100%);
+    border: 1px solid var(--border); border-radius: 16px; padding: 32px;
+    margin-bottom: 24px; transition: border-color .25s;
+  }
+  .card:hover { border-color: var(--border-hover); }
+  .card-title {
+    font-size: 16px; font-weight: 700; margin-bottom: 16px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .card-sub { font-size: 13px; color: var(--text3); margin-bottom: 16px; }
+
+  .icon-s { width: 24px; height: 24px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink:0; }
+  .ib { background: var(--blue-bg); color: var(--blue); }
+  .ip { background: var(--purple-bg); color: var(--purple); }
+  .ig { background: var(--green-bg); color: var(--green); }
+  .io { background: var(--orange-bg); color: var(--orange); }
+  .ir { background: var(--red-bg); color: var(--red); }
+  .igold { background: var(--gold-bg); color: var(--gold); }
+
+  /* ====== Grid ====== */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+  .grid-4 { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 20px; }
+  @media (max-width:860px) { .grid-2, .grid-4 { grid-template-columns: 1fr; } }
+  @media (max-width:680px) { .grid-3 { grid-template-columns: 1fr; } }
+
+  /* ====== Formula / Code ====== */
+  .formula-box {
+    background: #08080e; border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px 22px; font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+    font-size: 13px; line-height: 2.1; margin: 10px 0; overflow-x: auto;
+    color: #d0d0da;
+  }
+  .formula-box .c { color: #5a5a6a; } /* comment */
+  .formula-box .b { color: var(--blue); }
+  .formula-box .g { color: var(--green); }
+  .formula-box .o { color: var(--orange); }
+  .formula-box .p { color: var(--purple); }
+  .formula-box .r { color: var(--red); }
+  .formula-box .y { color: var(--gold); }
+  .formula-box .w { color: #f0f0f8; }
+  .formula-box .dim { color: #5a5a6a; }
+  .formula-box .hl { background: rgba(75,139,255,.12); padding: 1px 6px; border-radius: 4px; }
+
+  /* ====== Tags ====== */
+  .tag {
+    display: inline-block; padding: 2px 10px; border-radius: 6px;
+    font-size: 11px; font-weight: 600; margin: 2px;
+  }
+  .tb { background: var(--blue-bg); color: var(--blue); }
+  .tp { background: var(--purple-bg); color: var(--purple); }
+  .tg { background: var(--green-bg); color: var(--green); }
+  .to { background: var(--orange-bg); color: var(--orange); }
+  .tr { background: var(--red-bg); color: var(--red); }
+  .tgo { background: var(--gold-bg); color: var(--gold); }
+
+  /* ====== Flow ====== */
+  .flow-row {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 0;
+  }
+  .flow-step {
+    padding: 8px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    background: var(--surface2); border: 1px solid var(--border); white-space: nowrap;
+  }
+  .arrow { color: var(--text3); font-size: 16px; }
+
+  /* ====== Pill meter ====== */
+  .meter { display: flex; gap: 4px; align-items: center; margin: 6px 0; }
+  .meter-bar {
+    height: 8px; border-radius: 4px; background: var(--border);
+    flex: 1; overflow: hidden; position: relative;
+  }
+  .meter-fill {
+    height: 100%; border-radius: 4px; transition: width .6s;
+  }
+  .meter-label { font-size: 12px; color: var(--text2); min-width: 70px; }
+  .meter-val { font-size: 12px; font-weight: 600; min-width: 30px; text-align: right; }
+
+  /* ====== Timeline ====== */
+  .tl { position: relative; padding-left: 28px; }
+  .tl::before {
+    content: ''; position: absolute; left: 10px; top: 6px; bottom: 6px;
+    width: 2px; background: var(--border);
+  }
+  .tl-item { position: relative; padding: 8px 0 8px 18px; }
+  .tl-item::before {
+    content: ''; position: absolute; left: -24px; top: 16px;
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--surface2); border: 2px solid var(--surface);
+  }
+  .tl-item .t { font-size: 12px; color: var(--blue); font-weight: 600; }
+  .tl-item .d { font-size: 14px; color: var(--text2); margin-top: 2px; }
+
+  /* ====== List ====== */
+  .ul { list-style: none; font-size: 14px; color: var(--text2); }
+  .ul li { padding: 5px 0; display: flex; align-items: flex-start; gap: 8px; }
+  .ul li::before { content: '›'; color: var(--blue); font-weight: 700; font-size: 18px; line-height: 1.4; }
+
+  /* ====== Regime Diagram ====== */
+  .regime-row { display: flex; gap: 6px; margin: 16px 0; }
+  .regime-block {
+    flex: 1; padding: 14px 10px; text-align: center; border-radius: 10px;
+    font-size: 13px; font-weight: 700; border: 1px solid transparent;
+  }
+  .regime-normal { background: rgba(59,201,138,.12); border-color: rgba(59,201,138,.25); color: var(--green); }
+  .regime-osc { background: rgba(247,160,74,.12); border-color: rgba(247,160,74,.25); color: var(--orange); }
+  .regime-weak { background: rgba(245,107,107,.12); border-color: rgba(245,107,107,.25); color: var(--red); }
+
+  /* ====== Condition row (买点条件) ====== */
+  .cond {
+    display: flex; gap: 14px; padding: 16px 18px; border-radius: 12px;
+    background: #08080e; border: 1px solid var(--border); margin-bottom: 12px;
+  }
+  .cond .idx {
+    flex-shrink: 0; width: 30px; height: 30px; border-radius: 9px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--blue-bg); color: var(--blue); font-weight: 800; font-size: 14px;
+  }
+  .cond .idx.on { background: var(--green-bg); color: var(--green); }
+  .cond .body { flex: 1; }
+  .cond .title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+  .cond .detail { font-size: 13px; color: var(--text2); line-height: 1.8; }
+
+  /* ====== Footer ====== */
+  .footer { text-align: center; padding: 48px 0; color: var(--text3); font-size: 13px; border-top: 1px solid var(--border); margin-top: 24px; }
+  .footer a { color: var(--blue); text-decoration: none; }
+
+  /* ====== Detail toggle ====== */
+  details.detail-box {
+    background: #08080e; border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 18px; margin: 8px 0;
+  }
+  details.detail-box summary {
+    cursor: pointer; font-weight: 600; font-size: 13px; color: var(--blue);
+    padding: 4px 0;
+  }
+  details.detail-box[open] { background: #0c0c14; }
+
+  /* ====== Table ====== */
+  table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.tbl th { text-align: left; padding: 10px 14px; color: var(--text3); font-weight: 600; border-bottom: 2px solid var(--border); white-space: nowrap; }
+  table.tbl td { padding: 10px 14px; border-bottom: 1px solid var(--border); color: var(--text2); vertical-align: top; }
+  table.tbl tr:hover td { background: rgba(75,139,255,.04); }
+  table.tbl td.k { color: var(--text); font-weight: 600; white-space: nowrap; font-family: 'JetBrains Mono','SF Mono',monospace; font-size: 12px; }
+  table.tbl td.v { font-family: 'JetBrains Mono','SF Mono',monospace; font-size: 12px; color: var(--blue); white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<div class="bg-glow"></div>
+
+<!-- ==================== HERO ==================== -->
+<section class="hero">
+  <div class="container">
+    <div class="hero-badge"><span class="dot"></span> 性格分池 × 各池专属打法 · v3.1</div>
+    <h1>咕咕嘎嘎 ETF 策略</h1>
+    <p class="subtitle">
+      关闭动态池子 · 静态87只按性格拆四池 · 主线宽松C1C2 / 慢牛温和金叉 / 防守粘合V3 · 周期剔除<br>
+      回测驱动：96组合网格 + ATR扫描 + 粘合度/交叉度数研究 → 每池打法单独验证
+    </p>
+    <div class="hero-stats">
+      <div class="hero-stat"><div class="num">4</div><div class="label">性格池</div></div>
+      <div class="hero-stat"><div class="num">87</div><div class="label">静态池标的</div></div>
+      <div class="hero-stat"><div class="num">3</div><div class="label">专属打法</div></div>
+      <div class="hero-stat"><div class="num">4</div><div class="label">持仓配额(2:1:1)</div></div>
+      <div class="hero-stat"><div class="num">+16%</div><div class="label">组合超额(样本内)</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== TOC ==================== -->
+<nav class="toc">
+  <div class="toc-inner">
+    <a href="#pools">① 性格分池总览</a>
+    <a href="#plays">② 各池打法详解</a>
+    <a href="#backtest">③ 回测验证</a>
+    <a href="#angle">④ 均线角度斜率</a>
+    <a href="#sell">⑤ 卖出体系</a>
+    <a href="#antiface">⑥ 防打脸机制</a>
+    <a href="#tailbuy">⑦ 尾盘分池买入</a>
+    <a href="#schedule">⑧ 定时任务</a>
+    <a href="#params">⑨ 参数总表</a>
+    <a href="#evolution">⑩ 版本演进</a>
+  </div>
+</nav>
+
+<div class="container">
+
+<!-- ==================== ① 性格分池总览 ==================== -->
+<section id="pools" class="section">
+  <div class="section-title"><span class="num">①</span> 性格分池总览（关动态池 · 静态大池拆四池）</div>
+
+  <div class="card">
+    <div class="card-title"><span class="icon-s ib">Σ</span> 一句话版本：同一批标的，不同的性格，不同的打法</div>
+    <div style="font-size:13px;color:var(--text2);line-height:1.9;margin-bottom:14px;">
+      v3.1 关闭了动态池子（全市场行业冠军Top300每日合并）和 6指数判市 ——
+      研究回测表明：<strong style="color:var(--text)">"条件越加越差，卖出越加越差"</strong>，
+      与其让上千只标的用一个统一买点，不如回到 <strong style="color:var(--text)">87只静态精选池</strong>，
+      按 <strong style="color:var(--text)">性格</strong> 拆成四池，每池配一套经过单独回测验证的打法。
+    </div>
+
+    <div class="formula-box">
+<span class="w">性格四池（静态87只 = 44 + 18 + 5 + 20，一一对应 v3.0 原池）</span>
+
+<span class="b">⚡ 主线池 44只（成长波动）</span>  科技14 + 机器人 + 新能源4 + 卫星军工6 + 港股科技4 + 海外长牛9 + 宽基4 + 游戏传媒2
+  <span class="c">→ 宽松C1C2（A10&gt;0 + A20&gt;0或增长）× S0 + S1暴涨 + ATR + D2</span>
+
+<span class="g">🐢 慢牛池 18只（消费慢牛）</span>  港股慢牛5 + 医药4 + 红利2 + 消费农业7
+  <span class="c">→ 温和金叉（A5上穿A10且 0°&lt;A5&lt;45°）× S0 + 慢牛死叉 + ATR + D2</span>
+
+<span class="o">🛡 防守池 5只（防守稳健）</span>  电力2 + 黄金白银2 + 银行
+  <span class="c">→ 粘合V3（四线spread&lt;10°）× S0 + spread&gt;40° + 死叉A5&lt;0 + ATR + D2</span>
+
+<span class="r">⛔ 周期池 20只（周期脉冲）</span>  周期7 + 有色矿业6 + 证券金融5 + 地产/转债2
+  <span class="c">→ 默认禁用（研究结论：周期组无有效打法，剔除不参与扫描）</span>
+
+<span class="w">持仓配额（分池独立补位，互不占用空位）</span>
+主线 2只 + 慢牛 1只 + 防守 1只 = 4只，每只 = 总资金 1/4
+    </div>
+    <div style="margin-top:16px;display:flex;flex-wrap:wrap;gap:10px;">
+      <span class="tag tb">动态池关闭</span>
+      <span class="tag tg">6指数判市停用（状态固定正常期）</span>
+      <span class="tag to">周期池剔除</span>
+      <span class="tag tp">D2加速止损</span>
+      <span class="tag tr">关掉 C3/C4/S2/S4</span>
+      <span class="tag tgo">回测驱动改版</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span class="icon-s ip">🧭</span> 交易日全流程（v3.1）</div>
+    <div class="flow-row">
+      <span class="flow-step">10:30 / 14:00 僵尸仓清除</span><span class="arrow">→</span>
+      <span class="flow-step">14:51 分池排名 + 分池买入</span><span class="arrow">→</span>
+      <span class="flow-step">every_bar 统一监控卖出</span><span class="arrow">→</span>
+      <span class="flow-step">after_close 归因统计</span>
+    </div>
+    <div style="font-size:12px;color:var(--text3);margin-top:10px;">
+      相比 v3.0 删掉了 09:40 判市 + 动态池早盘更新两个环节 —— 市场状态固定"正常期"，池子就是静态性格四池。
+    </div>
+  </div>
+</section>
+
+<!-- ==================== ② 各池打法详解 ==================== -->
+<section id="plays" class="section">
+  <div class="section-title"><span class="num">②</span> 各池打法详解（代码：evaluate_buy_main / _slow / _defense）</div>
+
+  <!-- 主线池 -->
+  <div class="card">
+    <div class="card-title"><span class="icon-s ib">⚡</span> 主线池 44只 — 宽松C1C2 × ATR+D2</div>
+    <div style="font-size:13px;color:var(--text3);margin-bottom:14px;">
+      成长波动性格：涨得快跌得快，跟着趋势走。v3.1 关掉 C3 回调企稳 / C4 收阳线 ——
+      回测里"条件越加越差"：宽松C1C2 平均 +16.2% &gt; 三件套 +5.6% &gt; 四件 +5.6% &gt; 五件 +8.2%。
+    </div>
+
+    <div class="cond">
+      <div class="idx on">①</div>
+      <div class="body">
+        <div class="title">短期趋势向上</div>
+        <div class="detail">A10 &gt; 0（10日斜率向上，不要求加速、不限制上限）</div>
+      </div>
+    </div>
+    <div class="cond">
+      <div class="idx on">①.5</div>
+      <div class="body">
+        <div class="title">中期趋势（A20）：两种路径满足其一</div>
+        <div class="detail">A20 &gt; 0 <span class="tag tr">或</span> 近3日&amp;5日 A20 同时增长（中期不逆势）</div>
+      </div>
+    </div>
+    <div class="cond">
+      <div class="idx on">⑤</div>
+      <div class="body">
+        <div class="title">动量 + 硬过滤（R² ≥ 0.3 软门槛）</div>
+        <div class="detail">动量 = 年化收益 × 加权R²（20日对数加权回归），R² 门槛从 v3.0 的 0.4 放宽到 0.3 —— 只防乱买，不设高门槛（排序靠动量分）</div>
+      </div>
+    </div>
+    <div class="formula-box">
+<span class="c"># 卖出（主线池在统一监控基础上）</span>
+S0 条件消失（A10≤0 或 A20≤0） / S1 单日≥2×ATR 暴涨卖 / ATR止损(k=2.0, 移动回撤6%) / 固定止损
+<span class="b">D2 加速止损</span>：A5 单日暴跌 &gt; 20° → 斜率坍塌离场（v3.1 新增）
+<span class="c"># 回测（gugu3_1_test.py，主线池样本）</span>
+宽松×S0+ATR <span class="o">-0.2%</span> → 宽松×S0+ATR+D2 <span class="o">+8.7%</span> → +S1 <span class="o">+18.6%</span>（买入持有 -11.2%）
+    </div>
+  </div>
+
+  <!-- 慢牛池 -->
+  <div class="card">
+    <div class="card-title"><span class="icon-s ig">🐢</span> 慢牛池 18只 — 温和金叉 × 死叉即走</div>
+    <div style="font-size:13px;color:var(--text3);margin-bottom:14px;">
+      消费慢牛性格：缓涨慢跌，追高必亏。慢牛不追强势，等 <strong style="color:var(--text);">0°~45° 的温和金叉</strong> 才上车 ——
+      交叉度数研究：金叉 0~45° 后10日 +0.73% vs 过热金叉(&gt;45°) -0.43%。
+    </div>
+
+    <div class="cond">
+      <div class="idx on">①</div>
+      <div class="body">
+        <div class="title">温和金叉（v3.1 新增入场信号）</div>
+        <div class="detail">今日 A5 <strong style="color:var(--text);">上穿</strong> A10（昨日 A5≤A10 且 今日 A5&gt;A10），且 <span class="tag tb">0° &lt; A5 &lt; 45°</span> —— 度数过滤掉过热金叉</div>
+      </div>
+    </div>
+    <div class="formula-box">
+<span class="c"># 卖出（慢牛池在统一监控基础上）</span>
+S0 条件消失 / ATR止损 / 固定止损 / D2 加速
+<span class="g">慢牛死叉</span>：A5 下穿 A10 即走（v3.1 新增 —— 慢牛不赌死叉后的反弹）
+<span class="c"># 回测（四变体对比，买入持有 -11.3%）</span>
+慢牛A 排列信号×ATR+D2    <span class="o">-3.06%</span>（排列全灭）
+慢牛B 排列+排列破坏即卖  <span class="o">-2.42%</span>
+慢牛C 温和金叉×ATR+D2    <span class="o">-3.13%</span>
+<span class="g">慢牛D 温和金叉×死叉即走 + ATR+D2  -1.49% （最优）</span>
+    </div>
+  </div>
+
+  <!-- 防守池 -->
+  <div class="card">
+    <div class="card-title"><span class="icon-s io">🛡</span> 防守池 5只 — 粘合V3 × 散开/向下突破即走</div>
+    <div style="font-size:13px;color:var(--text3);margin-bottom:14px;">
+      防守稳健性格：黄金/电力/银行，平时四线纠缠横盘，一旦方向选出就单边走。
+      <strong style="color:var(--text);">粘合 = 买点</strong>（防守组粘合日 fwd10 +2.9%），买入后向上突破持有、向下突破走人。
+    </div>
+
+    <div class="cond">
+      <div class="idx on">①</div>
+      <div class="body">
+        <div class="title">粘合 V3（v3.1 新增入场信号）</div>
+        <div class="detail">四线粘合度 spread = max(A5,A10,A20,A30) − min(...) <span class="tag tb">&lt; 10°</span>（四线纠缠 = 变盘酝酿，防守性格的买点）</div>
+      </div>
+    </div>
+    <div class="formula-box">
+<span class="c"># 卖出（防守池在统一监控基础上）</span>
+S0 条件消失 / ATR止损 / 固定止损 / D2 加速
+<span class="o">粘合散开</span>：spread &gt; 40° 即走
+<span class="o">向下突破</span>：A5 死叉 A10 且 A5 &lt; 0 即走（向上突破则持有到趋势结束）
+<span class="c"># 回测（防守池样本，买入持有 +12.2%）</span>
+裸V3（无风控） <span class="o">+22.6%</span>  →  V3+ATR+D2（v3.1 采用）<span class="o">+28.2%</span>
+    </div>
+  </div>
+
+  <!-- 周期池 -->
+  <div class="card">
+    <div class="card-title"><span class="icon-s ir">⛔</span> 周期池 20只 — 默认禁用</div>
+    <div style="font-size:13px;color:var(--text2);line-height:1.9;">
+      周期脉冲性格（煤炭/化工/油气/有色/证券/地产…）在斜率研究里<strong style="color:var(--text);">没有找到任何稳定打法</strong>：
+      事件研究 IC 全组不显著、粘合度分档无结构、策略回测跑输持有。
+      v3.1 决定 <span class="tag tr">剔除不参与扫描</span>；若日后想启用，需要先做周期组专属回测
+      （代码里 g.pool_enabled['period'] 切回 True 即可，打法可先用主线宽松C1C2）。
+    </div>
+  </div>
+</section>
+
+<!-- ==================== ③ 回测验证 ==================== -->
+<section id="backtest" class="section">
+  <div class="section-title"><span class="num">③</span> 回测验证（11只ETF×1年样本 · 样本内探索）</div>
+
+  <div class="card">
+    <div class="card-title"><span class="icon-s ig">📊</span> 3.1 组合净值：主线2 : 慢牛1 : 防守1 配额加权</div>
+    <div style="overflow-x:auto;">
+      <table class="tbl" style="min-width:560px;">
+        <thead>
+          <tr>
+            <th>分池</th><th>权重</th><th>策略</th><th>回测收益</th><th>同池买入持有</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="k">主线池</td><td class="v">50%</td>
+            <td>宽松C1C2 × S0+ATR+D2</td>
+            <td style="color:var(--green);font-weight:600;">+8.68%</td>
+            <td>-11.22%</td>
+          </tr>
+          <tr>
+            <td class="k">慢牛池</td><td class="v">25%</td>
+            <td>排列信号 × S0+ATR+D2</td>
+            <td style="color:var(--orange);font-weight:600;">-3.06%</td>
+            <td>-11.29%</td>
+          </tr>
+          <tr>
+            <td class="k">防守池</td><td class="v">25%</td>
+            <td>粘合V3 × S0+散开+死叉+ATR+D2</td>
+            <td style="color:var(--green);font-weight:600;">+28.15%</td>
+            <td>+12.21%</td>
+          </tr>
+          <tr>
+            <td style="font-weight:800;color:var(--text);">3.1 组合</td>
+            <td class="v">2:1:1</td>
+            <td>配额加权</td>
+            <td style="color:var(--green);font-weight:800;">+10.61%</td>
+            <td style="color:var(--red);">-5.38%（同权重持有）</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div style="font-size:13px;color:var(--text2);line-height:1.9;margin-top:12px;">
+      <span class="tag tg">组合超额 +16.0%</span> 相对同权重买入持有。
+      注：组合回测时慢牛池用"排列×S0"（-3.06%）；3.1.py 实际实现的是最优变体 <span class="tag tb">慢牛D 温和金叉×死叉即走（-1.49%）</span>，
+      若按慢牛D 计算组合 ≈ <strong style="color:var(--green);">+11.0%</strong>。
+      v3.0 原版（全五件×S1~S6）全样本 +5.85%，跑输买入持有 +7.21% —— 3.1 的改法把每池收益都拉回持有之上。
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span class="icon-s ib">✂️</span> 决策依据：关掉什么 / 增加什么</div>
+    <div class="grid-2">
+      <div style="background:#08080e;border-radius:12px;padding:18px;border:1px solid var(--border);">
+        <div style="font-size:13px;font-weight:700;color:var(--red);margin-bottom:10px;">❌ 关掉（v3.0 → v3.1）</div>
+        <div style="font-size:12px;color:var(--text2);line-height:2;">
+          <div>• <span class="tag tr">C3 回调企稳</span> — 宽松16.2% &gt; 三件套5.6% &gt; 五件8.2%</div>
+          <div>• <span class="tag tr">C4 收阳线</span> — 同上（条件越加越差）</div>
+          <div>• <span class="tag tr">S2 滞涨卖出</span> — 全家桶11.4% &lt; 单加ATR 16.2%</div>
+          <div>• <span class="tag tr">S4 止盈30%</span> — 同上（卖出越加越差）</div>
+          <div>• <span class="tag tr">动态池Top300</span> — 与静态打法混淆，池子不稳定</div>
+          <div>• <span class="tag tr">6指数判市</span> — 状态固定正常期（池子=静态性格池）</div>
+          <div>• <span class="tag tr">周期池20只</span> — 周期组无有效打法，直接剔除</div>
+        </div>
+      </div>
+      <div style="background:#08080e;border-radius:12px;padding:18px;border:1px solid var(--border);">
+        <div style="font-size:13px;font-weight:700;color:var(--green);margin-bottom:10px;">✅ 增加（v3.1 新增）</div>
+        <div style="font-size:12px;color:var(--text2);line-height:2;">
+          <div>• <span class="tag tg">D2 加速止损</span> — ATR扫描9套参数下全正贡献</div>
+          <div>• <span class="tag tg">温和金叉度数过滤</span> — 0°~45°金叉 fwd10 +0.73% vs &gt;45° -0.43%</div>
+          <div>• <span class="tag tg">慢牛死叉即走</span> — 慢牛四变体对比最优（-1.49%）</div>
+          <div>• <span class="tag tg">防守粘合V3</span> — 防守组粘合日 fwd10 +2.9%；V3+ATR+D2 +28.2%</div>
+          <div>• <span class="tag tg">性格分池</span> — 每池独立排名/独立配额/独立卖出</div>
+        </div>
+      </div>
+    </div>
+    <div style="font-size:12px;color:var(--text3);margin-top:12px;">
+      ⚠️ 口径：信号日次日收盘买入、触发当日收盘卖出、无费用；样本11只×1年，<strong>样本内探索，非绩效证明</strong>。
+      主线池回测样本仅 512660 一只（军工），慢牛池整体仍亏（只是比持有少亏），实盘需更长样本验证。
+    </div>
+  </div>
+</section>
+
+<!-- ==================== ④ 均线角度斜率 ==================== -->
+<section id="angle" class="section">
+  <div class="section-title"><span class="num">④</span> 均线角度斜率（TDX 通达信移植，v3.1 原样保留）</div>
+
+  <div class="card">
+    <div class="card-title"><span class="icon-s tp">📐</span> 核心公式：均线 → 角度 → 平滑</div>
+    <div class="formula-box">
+<span class="w">K = LN( MA / REF(MA, 1) )</span>                    <span class="c"># 均线日对数变化率</span>
+<span class="w">ANG = ATAN( K × 100 ) × 57.2958</span>                <span class="c"># 弧度转角度（°）</span>
+<span class="w">A_n = (ANG_今日 + ANG_昨日) / 2</span>                  <span class="c"># MA(ANG, 2) 两天平滑 → A5/A10/A20/A30</span>
+
+<span class="c"># 周期：A5=段斜率(短)  A10=趋势斜率  A20=中期趋势  A30=仅参与防守池粘合度</span>
+    </div>
+    <div style="font-size:13px;color:var(--text2);line-height:1.9;">
+      <span class="tag tg">A5</span> 5日斜率 —— 主线卖出（D2加速/衰减）、慢牛金叉死叉、防守粘合度 的主输入
+      <span class="tag tb">A10</span> 10日斜率 —— 主线买入门槛（①A10&gt;0）
+      <span class="tag to">A20</span> 20日斜率 —— 主线中期趋势（①.5）
+      <span class="tag tr">A30</span> 30日斜率 —— 仅参与防守池粘合度计算
+    </div>
+  </div>
+</section>
+
+<!-- ==================== ⑤ 卖出体系 ==================== -->
+<section id="sell" class="section">
+  <div class="section-title"><span class="num">⑤</span> 卖出体系（统一监控 + 池特有 + D2）</div>
+
+  <div class="card">
+    <div class="card-title"><span class="icon-s ir">🛑</span> 盘中持仓监控（check_stops，every_bar 每分钟）</div>
+    <div style="font-size:13px;color:var(--text3);margin-bottom:14px;">
+      所有池的持仓共用一套盘中监控，按建档的 pool 标签决定是否加跑池特有卖出。
+      卖出顺序：单日暴涨 → 刚买入衰减 → <span class="tag tg">D2加速</span> → <span class="tag tg">池特有</span> → ATR止损 → 固定止损。
+    </div>
+
+    <div class="cond">
+      <div class="idx">1</div>
+      <div class="body">
+        <div class="title">单日 ≥ 2×ATR 卖出 <span class="tag tg">保留（S1）</span></div>
+        <div class="detail">单日盘中涨幅 ≥ 2×ATR14 ÷ 昨收 → 卖。波动大阈值自动放宽，替代固定7%暴涨卖。</div>
+      </div>
+    </div>
+
+    <div class="cond">
+      <div class="idx">2.5</div>
+      <div class="body">
+        <div class="title">刚买入 A5 持续衰减 <span class="tag tg">保留（S3）</span></div>
+        <div class="detail">买入后3个交易日内 A5 从买入日起逐日递减 → 卖（"刚买入短线走坏"的斜率版认错）。</div>
+      </div>
+    </div>
+
+    <div class="cond">
+      <div class="idx on">2.6</div>
+      <div class="body">
+        <div class="title">D2 加速止损 <span class="tag tg">v3.1 新增</span></div>
+        <div class="detail">A5 单日暴跌 &gt; <span class="tag tb">20°</span>（g.slope_crash_drop）→ 斜率坍塌离场。
+          ATR参数扫描 9 套 k×trail 下 <strong style="color:var(--text);">D2 全部正贡献</strong>；宽松×S0+ATR+D2 平均 +18.2% vs 无D2 +16.2%。</div>
+      </div>
+    </div>
+
+    <div class="cond">
+      <div class="idx on">2.7</div>
+      <div class="body">
+        <div class="title">池特有卖出 <span class="tag tg">v3.1 新增（按建档 pool 标签）</span></div>
+        <div class="detail">
+          慢牛池：A5 下穿 A10（死叉）即走 —— 慢牛不赌死叉后反弹。<br>
+          防守池：spread &gt; 40° 粘合散开即走，或 死叉且 A5&lt;0 向下突破即走（向上突破则持有到趋势结束）。
+        </div>
+      </div>
+    </div>
+
+    <div class="cond">
+      <div class="idx">4</div>
+      <div class="body">
+        <div class="title">动态ATR止损 + 移动止损 <span class="tag tg">保留</span></div>
+        <div class="detail">止损线 = max(最高价 − k×ATR14, 最高价×(1−6%))；k 固定 <span class="tag tb">2.0</span>（v3.1 市场状态固定正常期），创新高止损线上移保浮盈。</div>
+      </div>
+    </div>
+
+    <div class="cond">
+      <div class="idx">4.5</div>
+      <div class="body">
+        <div class="title">固定止损 <span class="tag tg">保留</span></div>
+        <div class="detail">买入时定住 三日最低价 + 0.5×ATR14，永不移动 —— 最底层的防线。</div>
+      </div>
+    </div>
+
+    <details class="detail-box" style="margin-top:14px;">
+      <summary>❌ v3.1 关闭的卖出（研究结论）</summary>
+      <div style="padding:10px 0;font-size:13px;color:var(--text2);line-height:2;">
+        <div>• <span class="tag tr">S2 A5&gt;45°滞涨卖出</span>（g.slope_surge_exit_enabled=False）：卖出组件逐项叠加测试中，S2 加入后收益下降（全家桶 11.4% &lt; 单加ATR 16.2%）</div>
+        <div>• <span class="tag tr">S4 止盈30%</span>（g.profit_take_enabled=False）：同样拖累（止盈砍掉大利润，复利变差）—— 止盈交给 S1暴涨卖 + ATR移动止损 自适应完成</div>
+      </div>
+    </details>
+
+    <details class="detail-box" style="margin-top:8px;">
+      <summary>⚠️ 卖出前的纪律检查（v3.0 原样保留）</summary>
+      <div style="padding:10px 0;font-size:13px;color:var(--text2);line-height:2;">
+        <div>• <span class="tag tr">当日买入冷却</span>：14:51 尾盘刚买入的票当天不监控卖出（次日才开始）</div>
+        <div>• 卖出后不立即补位：空位保留，统一 14:51 尾盘按当日排名补足（分池空位独立计算）</div>
+        <div>• <span class="tag tr">当日卖出全天禁买回</span>（sold_today）—— 防"卖了又买"打脸循环</div>
+        <div>• 未卖完（停牌/跌停/流动性差）→ 标记 pending_exit 每分钟重试直到清光</div>
+        <div>• 监控窗口 09:30 ~ 14:57</div>
+      </div>
+    </details>
+  </div>
+</section>
+
+<!-- ==================== ⑥ 防打脸机制 ==================== -->
+<section id="antiface" class="section">
+  <div class="section-title"><span class="num">⑥</span> 防打脸三机制（v3.0 原样保留）</div>
+
+  <div class="card">
+    <div class="grid-3">
+      <div style="background:#08080e;border-radius:12px;padding:18px;border:1px solid var(--border);">
+        <div style="font-size:13px;font-weight:700;color:var(--blue);margin-bottom:8px;">🧊 当日买入冷却</div>
+        <div style="font-size:12px;color:var(--text2);line-height:1.7;">买入当天不监控卖出，次日才开始。<span style="color:var(--text3);">防"买完5分钟就被卖"的反复摩擦。</span></div>
+      </div>
+      <div style="background:#08080e;border-radius:12px;padding:18px;border:1px solid var(--border);">
+        <div style="font-size:13px;font-weight:700;color:var(--green);margin-bottom:8px;">🚫 当日卖出禁买回</div>
+        <div style="font-size:12px;color:var(--text2);line-height:1.7;">sold_today 记录当日卖出标的，任何买入路径都不买回。<span style="color:var(--text3);">防"卖了又买"打脸循环。</span></div>
+      </div>
+      <div style="background:#08080e;border-radius:12px;padding:18px;border:1px solid var(--border);">
+        <div style="font-size:13px;font-weight:700;color:var(--orange);margin-bottom:8px;">🧟 僵尸仓清除</div>
+        <div style="font-size:12px;color:var(--text2);line-height:1.7;">无档案残留仓 / pending_exit 未卖完 → 强制卖出清光。<span style="color:var(--text3);">10:30 / 14:00 例行两次 + 盘中每分钟重试。</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== ⑦ 尾盘分池买入 ==================== -->
+<section id="tailbuy" class="section">
+  <div class="section-title"><span class="num">⑦</span> 尾盘分池买入（14:51，不择时）</div>
+
+  <div class="card">
+    <div class="card-title"><span class="icon-s tg">🕑</span> tail_buy_routine：每个性格池独立排名、独立补位</div>
+    <div style="font-size:13px;color:var(--text3);margin-bottom:14px;">
+      v3.1 买入统一在 <strong style="color:var(--text);">14:51 尾盘</strong>分池执行：
+      主线池 2 个空位用宽松C1C2排名补、慢牛池 1 个空位用温和金叉排名补、防守池 1 个空位用粘合排名补 ——
+      <span class="tag tr">各池空位互不占用</span>，每只 = 总资金 1/4。
+    </div>
+
+    <div class="formula-box">
+<span class="c"># 14:51 尾盘分池买入流程（tail_buy_routine）</span>
+for 池 in (主线, 慢牛, 防守):                <span class="c"># 周期池禁用跳过</span>
+    空位 = g.pool_slots[池] − 该池当前持仓数
+    若 空位 ≤ 0 → 跳过该池
+    ranked = get_ranked_by_pool(池)          <span class="c"># 现取 14:51 实时数据分池排名</span>
+    过滤: 当日已卖出(sold_today) / 已持仓 / pending_exit
+    按排名买入至空位满，每只 = 总资金 1/4
+    <span class="c"># 买入函数：主线=evaluate_buy_main / 慢牛=evaluate_buy_slow / 防守=evaluate_buy_defense</span>
+    </div>
+
+    <details class="detail-box" style="margin-top:10px;">
+      <summary>⚠️ 下单前最后拦截（smart_order_target_value 五福7.1移植，原样）</summary>
+      <div style="padding:10px 0;font-size:13px;color:var(--text2);line-height:2;">
+        <div>• 停牌 / 涨停 / 跌停 / 零价 → 跳过</div>
+        <div>• 100股一手向下取整；目标&gt;0但算出0 → 保底买100股</div>
+        <div>• 交易金额 &lt; 10元 → 跳过；卖出时 T+1 不可卖 → 跳过</div>
+        <div>• <span class="tag tr">两道停牌检查</span>：_fetch_bars 是"买入决策时"，smart_order 是"真正下单时"（防"-0股"刷单）</div>
+      </div>
+    </details>
+  </div>
+</section>
+
+<!-- ==================== ⑧ 定时任务 ==================== -->
+<section id="schedule" class="section">
+  <div class="section-title"><span class="num">⑧</span> 定时任务调度（v3.1：无判市/动态池环节）</div>
+
+  <div class="card">
+    <div class="card-title"><span class="icon-s ib">⏰</span> 一天的时间线</div>
+    <div style="overflow-x:auto;">
+      <table class="tbl" style="min-width:560px;">
+        <thead>
+          <tr>
+            <th>时间</th><th>函数</th><th>动作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td style="font-weight:700;color:var(--text);white-space:nowrap;">before_open</td>
+            <td class="k">check_positions</td>
+            <td>开盘日志（打印当日日期）</td>
+          </tr>
+          <tr>
+            <td style="font-weight:700;color:var(--text);white-space:nowrap;">10:30</td>
+            <td class="k">zombie_clear_routine</td>
+            <td><span class="tag tb">僵尸仓清除①</span>：孤儿仓 / pending_exit 残留 → 强制卖出（不排名不买入）</td>
+          </tr>
+          <tr>
+            <td style="font-weight:700;color:var(--text);white-space:nowrap;">14:00</td>
+            <td class="k">zombie_clear_routine</td>
+            <td><span class="tag tb">僵尸仓清除②</span>：尾盘买入前再清一遍，释放空位</td>
+          </tr>
+          <tr>
+            <td style="font-weight:700;color:var(--green);white-space:nowrap;">14:51</td>
+            <td class="k">tail_buy_routine</td>
+            <td><span class="tag tb">尾盘分池买入</span>：主线/慢牛/防守 各池独立排名补位（每只=总资金1/4，不择时）</td>
+          </tr>
+          <tr>
+            <td style="font-weight:700;color:var(--text);white-space:nowrap;">every_bar</td>
+            <td class="k">check_stops</td>
+            <td><span class="tag tr">持仓监控</span>：统一卖出 + D2 + 池特有（每分钟，09:30~14:57）</td>
+          </tr>
+          <tr>
+            <td style="font-weight:700;color:var(--text);white-space:nowrap;">after_close</td>
+            <td class="k">after_close_stats / log_regime_dashboard</td>
+            <td>归因统计 + 回测末日汇总（市场状态固定正常期）</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div style="font-size:12px;color:var(--text3);margin-top:10px;">
+      <span class="tag tr">相比 v3.0 删除 09:40 resolve_market_regime</span>（判市+动态池更新）—— 6指数判市与动态池整体停用。
+    </div>
+  </div>
+</section>
+
+<!-- ==================== ⑨ 参数总表 ==================== -->
+<section id="params" class="section">
+  <div class="section-title"><span class="num">⑨</span> 参数总表（v3.1 全部 g.xxx）</div>
+
+  <div class="card" style="overflow-x:auto;">
+    <div class="card-title"><span class="icon-s io">🗂</span> v3.1 新增：性格分池与打法</div>
+    <table class="tbl" style="min-width:560px;">
+      <thead><tr><th>参数</th><th>默认</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td class="k">POOLS</td><td class="v">87只</td><td>四池常量（文件头）：main 44 / slow 18 / defense 5 / period 20</td></tr>
+        <tr><td class="k">pool_slots</td><td class="v">{2,1,1}</td><td>持仓配额：主线2+慢牛1+防守1=4只，每只=总资金1/4</td></tr>
+        <tr><td class="k">pool_enabled</td><td class="v">period:False</td><td>周期池默认禁用（研究无有效打法）</td></tr>
+        <tr><td class="k">defense_gather_spread</td><td class="v">10.0°</td><td>防守池买入：四线粘合 spread&lt;10°</td></tr>
+        <tr><td class="k">defense_spread_exit</td><td class="v">40.0°</td><td>防守池卖出：spread&gt;40° 粘合散开即走</td></tr>
+        <tr><td class="k">slope_crash_exit_enabled</td><td class="v">True</td><td>D2 加速止损开关（新增）</td></tr>
+        <tr><td class="k">slope_crash_drop</td><td class="v">20.0°</td><td>D2 阈值：A5 单日跌幅 &gt;20° 离场</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card" style="overflow-x:auto;">
+    <div class="card-title"><span class="icon-s tr">🔧</span> v3.1 关闭的参数（v3.0 默认开）</div>
+    <table class="tbl" style="min-width:560px;">
+      <thead><tr><th>参数</th><th>v3.1 默认</th><th>原因</th></tr></thead>
+      <tbody>
+        <tr><td class="k">require_yang_line</td><td class="v">False</td><td>关 C4 收阳线（条件越加越差）</td></tr>
+        <tr><td class="k">pullback_lookback</td><td class="v">—</td><td>关 C3 回调企稳（evaluate_buy_main 不再调用）</td></tr>
+        <tr><td class="k">slope_surge_exit_enabled</td><td class="v">False</td><td>关 S2 滞涨卖出（卖出越加越差）</td></tr>
+        <tr><td class="k">profit_take_enabled</td><td class="v">False</td><td>关 S4 止盈30%（止盈限制利润）</td></tr>
+        <tr><td class="k">dynamic_pool_enabled</td><td class="v">False</td><td>关动态池（行业冠军Top300 不再合并）</td></tr>
+        <tr><td class="k">market_regime</td><td class="v">正常期</td><td>6指数判市停用，状态固定（resolve_market_regime 保留未注册）</td></tr>
+        <tr><td class="k">r2_min</td><td class="v">0.3</td><td>R²门槛 0.4→0.3 放宽为软门槛（仅主线池）</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card" style="overflow-x:auto;">
+    <div class="card-title"><span class="icon-s ig">✅</span> v3.0 保留的参数</div>
+    <table class="tbl" style="min-width:560px;">
+      <thead><tr><th>参数</th><th>默认</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td class="k">momentum_lookback / halflife</td><td class="v">20 / 20</td><td>动量回归窗口与权重半衰期</td></tr>
+        <tr><td class="k">atr_period</td><td class="v">14</td><td>ATR 周期</td></tr>
+        <tr><td class="k">atr_stop_k_normal</td><td class="v">2.0</td><td>ATR止损倍数（状态固定正常期，恒用 2.0）</td></tr>
+        <tr><td class="k">trail_pct</td><td class="v">0.06</td><td>移动止损：从最高价回撤6%（无条件生效）</td></tr>
+        <tr><td class="k">fixed_stop_enabled / _atr_multiple</td><td class="v">True / 0.5</td><td>固定止损：三日最低+0.5×ATR，永不移动</td></tr>
+        <tr><td class="k">atr_surge_exit_enabled / _multiple</td><td class="v">True / 2.0</td><td>S1 单日≥2×ATR 暴涨卖</td></tr>
+        <tr><td class="k">slope_decay_exit_enabled / _window_days</td><td class="v">True / 3</td><td>S3 刚买入3日A5持续衰减卖</td></tr>
+        <tr><td class="k">min_avg_money</td><td class="v">2e7</td><td>流动性门槛（日均成交额2000万）</td></tr>
+        <tr><td class="k">min_money</td><td class="v">10</td><td>单笔最小交易金额（元）</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ==================== ⑩ 版本演进 ==================== -->
+<section id="evolution" class="section">
+  <div class="section-title"><span class="num">⑩</span> 版本演进（v3.0 → v3.1）</div>
+
+  <div class="card">
+    <div class="card-title"><span class="icon-s ip">🧭</span> 从"统一买点×池子分流"到"性格分池×各池专属打法"</div>
+    <div style="font-size:13px;color:var(--text3);margin-bottom:14px;">
+      v3.1 不是拍脑袋改的 —— 每一条改动都来自 <strong style="color:var(--text);">斜率研究报告</strong> 的回测证据：
+      96组合网格证明"宽松C1C2"比"全五件"好、卖出组件逐项叠加证明"越加越差"、
+      粘合度研究证明防守性格"粘合=买点"、交叉度数研究证明"0°~45°金叉"最优。
+    </div>
+
+    <div style="overflow-x:auto;">
+      <table class="tbl" style="min-width:640px;">
+        <thead>
+          <tr>
+            <th>维度</th>
+            <th>v3.0（统一买点×池子分流）</th>
+            <th style="color:var(--green);font-weight:700;">v3.1（性格分池×专属打法）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td style="font-weight:600;color:var(--text);">池子</td>
+            <td>静态87 + 动态Top300（每日合并）+ 海外21（走弱期）</td>
+            <td style="color:var(--green);">静态87只按性格拆四池（动态池关闭），周期20只剔除</td>
+          </tr>
+          <tr>
+            <td style="font-weight:600;color:var(--text);">判市</td>
+            <td>6指数三态（正常/震荡/走弱）+ 2日确认</td>
+            <td style="color:var(--green);">停用，状态固定正常期</td>
+          </tr>
+          <tr>
+            <td style="font-weight:600;color:var(--text);">买入</td>
+            <td>统一6条：A10 / A20 / 回调企稳 / 阳线 / R²≥0.4</td>
+            <td style="color:var(--green);">主线宽松C1C2（关C3/C4）· 慢牛温和金叉 · 防守粘合V3</td>
+          </tr>
+          <tr>
+            <td style="font-weight:600;color:var(--text);">卖出</td>
+            <td>6重：≥2×ATR / 滞涨 / 衰减 / 止盈30% / ATR+移动 / 固定</td>
+            <td style="color:var(--green);">关 S2/S4；新增 D2加速 + 慢牛死叉 + 防守散开/下破</td>
+          </tr>
+          <tr>
+            <td style="font-weight:600;color:var(--text);">持仓</td>
+            <td>3只等权（各1/3）</td>
+            <td style="color:var(--green);">4只配额（主线2:慢牛1:防守1，各1/4，分池空位独立）</td>
+          </tr>
+          <tr>
+            <td style="font-weight:600;color:var(--text);">买入时点</td>
+            <td>14:51 统一排名买入</td>
+            <td style="color:var(--green);">14:51 分池独立排名买入</td>
+          </tr>
+          <tr>
+            <td style="font-weight:600;color:var(--text);">回测（样本内）</td>
+            <td>全五件×S1~S6 全样本 +5.85%（跑输持有 +7.21%）</td>
+            <td style="color:var(--green);">2:1:1组合 +10.61%（持有 -5.38%，超额 +16.0%）</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span class="icon-s ig">🗺</span> 演进路线</div>
+    <div class="formula-box">
+<span class="w">v1.0</span> MA+RSI 双核择时 → <span class="w">v2.0</span> 末墨Combo六维 → <span class="w">v2.1</span> 形态精选+自然换仓
+  <span class="arrow">↓</span>
+<span class="w">v2.2</span> 市场感知（4指数+涨停计数 → 三态三打法）
+  <span class="arrow">↓</span>
+<span class="w">v3.0</span> 统一买点 × 池子分流（6指数判市 + 动态池Top300 + 回调企稳6条件 + 6重卖出）
+  <span class="arrow">↓</span>
+<span class="b">v3.1</span> 性格分池 × 各池专属打法（当前）
+   ┣ 关闭动态池 / 6指数判市（状态固定正常期）
+   ┣ 静态87只按性格拆四池（主线44 / 慢牛18 / 防守5 / 周期20剔除）
+   ┣ 主线宽松C1C2 × S0+S1+ATR+D2 ｜ 慢牛温和金叉 × 死叉即走 ｜ 防守粘合V3 × 散开即走
+   ┣ 关掉 C3/C4/S2/S4（回测证明"条件越加越差，卖出越加越差"）
+   ┗ 新增 D2加速止损（9套ATR参数全正贡献）+ 分池配额 2:1:1
+    </div>
+  </div>
+</section>
+
+</div>
+
+<footer class="footer">
+  咕咕嘎嘎 ETF 策略 v3.1 · 聚宽(JoinQuant)平台 · 开源在 Dovish 项目<br>
+  <span style="font-size:12px;color:var(--text3);">
+    性格分池（主线/慢牛/防守/周期） × 各池专属打法 × 回测驱动改版 × 14:51 尾盘分池买入
+  </span>
+</footer>
+
+</body>
+</html>

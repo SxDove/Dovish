@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>做T策略 · 全流程解析</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --card: #151c28;
+    --card2: #1a2233;
+    --line: #2a3446;
+    --text: #e6e9ef;
+    --dim: #9aa4b2;
+    --red: #f23645;      /* A股红=涨 */
+    --green: #0ecb81;    /* A股绿=跌 */
+    --blue: #4f8ef7;
+    --gold: #f0b90b;
+    --purple: #b57bff;
+    --cyan: #2dd4bf;
+    --radius: 12px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+    line-height: 1.7;
+    padding-bottom: 80px;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+
+  /* ===== 头部 ===== */
+  header {
+    padding: 56px 0 32px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 40px;
+    background: linear-gradient(180deg, rgba(79,142,247,.06), transparent);
+  }
+  header .wrap { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+  h1 { font-size: 30px; font-weight: 800; letter-spacing: 1px; }
+  h1 .tag {
+    font-size: 13px; color: #0d1117; background: var(--gold);
+    padding: 3px 10px; border-radius: 20px; vertical-align: middle; margin-left: 10px;
+    font-weight: 700;
+  }
+  .sub { color: var(--dim); margin-top: 10px; font-size: 14px; }
+  .meta { font-size: 12px; color: var(--dim); text-align: right; }
+
+  /* ===== 通用 ===== */
+  section { margin-bottom: 56px; }
+  h2 {
+    font-size: 22px; margin-bottom: 20px; padding-left: 14px;
+    border-left: 4px solid var(--blue); display: flex; align-items: center; gap: 10px;
+  }
+  h2 .time { color: var(--gold); font-size: 15px; font-family: Consolas, monospace; }
+  h3 { font-size: 16px; margin: 22px 0 10px; color: var(--cyan); }
+  .desc { color: var(--dim); font-size: 14px; margin-bottom: 16px; }
+  .desc b { color: var(--text); }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px 20px; margin-bottom: 14px;
+  }
+  .grid { display: grid; gap: 14px; }
+  .g2 { grid-template-columns: repeat(2, 1fr); }
+  .g3 { grid-template-columns: repeat(3, 1fr); }
+  .g4 { grid-template-columns: repeat(4, 1fr); }
+  @media (max-width: 900px) { .g2, .g3, .g4 { grid-template-columns: 1fr; } }
+
+  /* ===== 时间线 ===== */
+  .timeline { position: relative; padding-left: 28px; }
+  .timeline::before {
+    content: ''; position: absolute; left: 8px; top: 8px; bottom: 8px;
+    width: 2px; background: linear-gradient(180deg, var(--blue), var(--purple), var(--red));
+    border-radius: 2px;
+  }
+  .tl-item { position: relative; margin-bottom: 20px; }
+  .tl-item::before {
+    content: ''; position: absolute; left: -26px; top: 8px; width: 12px; height: 12px;
+    border-radius: 50%; background: var(--bg); border: 3px solid var(--blue);
+  }
+  .tl-item.live::before { border-color: var(--red); }
+  .tl-item.trade::before { border-color: var(--gold); }
+  .tl-time {
+    font-family: Consolas, monospace; font-weight: 700; color: var(--gold);
+    font-size: 15px; display: inline-block; min-width: 110px;
+  }
+  .tl-title { font-weight: 700; font-size: 15px; }
+  .tl-body { color: var(--dim); font-size: 13.5px; margin-top: 4px; }
+  .tl-body b { color: var(--text); }
+
+  /* ===== 过滤漏斗 ===== */
+  .funnel { display: flex; flex-direction: column; gap: 8px; }
+  .funnel-row {
+    display: flex; align-items: center; gap: 14px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 16px;
+  }
+  .funnel-num {
+    min-width: 64px; text-align: right; font-family: Consolas, monospace;
+    font-weight: 800; font-size: 17px; color: var(--gold);
+  }
+  .funnel-name { min-width: 130px; font-weight: 700; font-size: 14px; }
+  .funnel-detail { color: var(--dim); font-size: 12.5px; }
+  .funnel-arrow { color: var(--dim); text-align: center; font-size: 13px; padding: 0 6px; }
+
+  /* ===== 标签 ===== */
+  .pill {
+    display: inline-block; font-size: 12px; padding: 2px 9px; border-radius: 20px;
+    margin: 2px 3px 2px 0; border: 1px solid var(--line);
+  }
+  .pill.red { color: var(--red); border-color: rgba(242,54,69,.4); }
+  .pill.green { color: var(--green); border-color: rgba(14,203,129,.4); }
+  .pill.blue { color: var(--blue); border-color: rgba(79,142,247,.4); }
+  .pill.gold { color: var(--gold); border-color: rgba(240,185,11,.4); }
+  .pill.purple { color: var(--purple); border-color: rgba(181,123,255,.4); }
+
+  /* ===== 评分条 ===== */
+  .scorebar { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .scorebar .label { min-width: 92px; font-size: 13px; font-weight: 700; }
+  .scorebar .bar {
+    flex: 1; height: 14px; background: #0b0f16; border-radius: 7px; overflow: hidden;
+    border: 1px solid var(--line);
+  }
+  .scorebar .fill { height: 100%; border-radius: 6px; }
+  .scorebar .val { min-width: 58px; font-family: Consolas, monospace; font-size: 12.5px; color: var(--dim); }
+
+  /* ===== 表格 ===== */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 9px 12px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { background: var(--card2); color: var(--cyan); font-weight: 700; white-space: nowrap; }
+  td { background: var(--card); }
+  tr td:first-child { font-weight: 700; white-space: nowrap; }
+  .tbl-scroll { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--line); }
+
+  /* ===== 流程链 ===== */
+  .chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0; }
+  .chain .node {
+    background: var(--card2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 5px 11px; font-size: 12.5px;
+  }
+  .chain .node.hot { border-color: var(--red); color: var(--red); font-weight: 700; }
+  .chain .node.gold { border-color: var(--gold); color: var(--gold); font-weight: 700; }
+  .chain .arrow { color: var(--dim); font-size: 13px; }
+
+  .foot { text-align: center; color: var(--dim); font-size: 12px; margin-top: 60px; border-top: 1px solid var(--line); padding-top: 24px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div>
+      <h1>做T策略 全流程解析<span class="tag">1分钟级波段做T</span></h1>
+      <div class="sub">生命周期五阶段识别（吸筹/震仓/洗盘/主升/派发）· VWAP 网格做T · 阶段仓位建仓 · 10:00 强势突破 · 三层风控卖出</div>
+    </div>
+    <div class="meta">基于 做T策略.py（563 行）· 克隆自聚宽文章 joinquant.com/post/67291<br>原题《五周期趋势股 科技股试验版》作者 末墨46 · 野人哥波段做T量化策略</div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ==================== 一、总览时间线 ==================== -->
+<section>
+  <h2>一、全天时间线 <span class="time">09:00 → 15:30</span></h2>
+  <div class="desc">核心思路一句话：<b>盘前在 55 只科技股里按量能选出 3 只，识别每只所处的生命周期阶段（决定仓位和做T方向）</b>，开盘按阶段建底仓，<b>盘中每分钟用 VWAP 网格 + 分钟形态做 T+0</b>，主升浪不做T（防止卖飞），派发期只减不加，尾盘强制平掉日内 T 仓回归底仓。</div>
+
+  <div class="timeline">
+    <div class="tl-item">
+      <span class="tl-time">09:00</span>
+      <span class="tl-title">盘前分析 <span style="font-weight:400;color:var(--dim)">pre_market_analysis</span></span>
+      <div class="tl-body">对固定<b>55 只科技股</b>逐一取 60 日数据 → 计算全套技术指标 → <b>基础过滤</b>（收盘 &gt; 年线×1.05 且 收盘 &gt; MA20）→ 量比排序（后5日均量 ÷ 前5日均量）→ 取<b>前 3 只</b>进入监控 → 对 3 只逐一做<b>生命周期五阶段打分</b>，确定当日做T方向（allowed_t）与底仓比例（base_position_ratio）。</div>
+    </div>
+    <div class="tl-item trade">
+      <span class="tl-time">09:31</span>
+      <span class="tl-title">开盘初始建仓 <span style="font-weight:400;color:var(--dim)">open_positions</span></span>
+      <div class="tl-body">对选中且<b>无持仓</b>的股票按阶段底仓比例建仓：吸筹 40% / 洗盘·震仓 60% / 主升 70% / 派发<b>不开新仓</b>；单票上限 33%、最低 1 万元，每只当天只建一次。</div>
+    </div>
+    <div class="tl-item live">
+      <span class="tl-time">09:30-14:30</span>
+      <span class="tl-title">盘中做T（每分钟） <span style="font-weight:400;color:var(--dim)">minute_level_monitor</span></span>
+      <div class="tl-body">30 根 1 分钟K线算<b>分时 VWAP</b> → 现价偏离 VWAP 的 <b>deviation 网格</b>（普通 1.5% / 极端 2.5%）＋ 分钟形态识别（<b>尖顶 / 圆底 / 恐慌抛售</b>）→ 按<b>阶段方向</b>触发正T买入 / 倒T卖出 / 平T。10:00 前持续记录当日盘中最高价（供 10:00 决策用）；T 仓上限 = 持仓市值 × 30%。</div>
+    </div>
+    <div class="tl-item">
+      <span class="tl-time">10:00</span>
+      <span class="tl-title">强势突破决策 <span style="font-weight:400;color:var(--dim)">morning_10am_decision</span></span>
+      <div class="tl-body">10:00 前盘中最高价相对开盘价 <b>涨幅 &gt; 7%</b> → 强势确认：已有持仓且未达目标仓位的 90% → <b>加仓至阶段标准</b>；无持仓 → <b>直接开仓</b>（min(目标比例, 33%)）。派发期跳过。</div>
+    </div>
+    <div class="tl-item">
+      <span class="tl-time">盘中</span>
+      <span class="tl-title">持仓风控（每分钟） <span style="font-weight:400;color:var(--dim)">risk_management</span></span>
+      <div class="tl-body">破 20 日线（现价 &lt; MA20×0.98）→ 清仓 ｜ 成本 −8% → 清仓 ｜ 派发期破 10 日线（&lt; MA10×0.97）→ 清仓 ｜ 浮盈 &gt; 30% → 减仓 1/3。</div>
+    </div>
+    <div class="tl-item trade">
+      <span class="tl-time">14:30</span>
+      <span class="tl-title">做T截止 <span style="font-weight:400;color:var(--dim)">t_timelimit</span></span>
+      <div class="tl-body">14:30 后不再触发任何新做T（最后 30 分钟交给尾盘形态，避免追尾盘异动）。</div>
+    </div>
+    <div class="tl-item trade">
+      <span class="tl-time">14:55</span>
+      <span class="tl-title">强制平T <span style="font-weight:400;color:var(--dim)">force_close_t_positions</span></span>
+      <div class="tl-body"><b>日内正T买入的仓位全部卖出</b>（回到底仓，防隔夜风险）；<b>日内倒T卖出的仓位全部买回</b>（派发期除外——派发期保留减仓成果，日内卖出不买回）。</div>
+    </div>
+    <div class="tl-item">
+      <span class="tl-time">15:30</span>
+      <span class="tl-title">盘后总结 <span style="font-weight:400;color:var(--dim)">post_market_summary</span></span>
+      <div class="tl-body">清空当日 T 仓计数（intraday_buy / intraday_sell）与今日开仓标记 → 输出总资产与各持仓阶段报告。</div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 二、股票池与阶段识别 ==================== -->
+<section>
+  <h2>二、生命周期五阶段识别 <span class="time">决定仓位与做T方向</span></h2>
+  <div class="desc">每天盘前对入选的每只股票打 5 张"阶段分"（分数互斥比较，取最高分），分数 ≥ 50 才算数，否则按均线兜底。<b>阶段 = 仓位 + 做T方向 + 卖出纪律</b>三者的总开关。</div>
+
+  <h3>① 五阶段打分细则（满分相加，取最高者）</h3>
+  <div class="grid g3">
+    <div class="card">
+      <div class="scorebar"><span class="label">吸筹期</span><div class="bar"><div class="fill" style="width:100%;background:var(--blue)"></div></div><span class="val">满分100</span></div>
+      <div class="tl-body">
+        <span class="pill blue">MA粘合 +20</span> 近5日MA5标准差/MA5 &lt; 2%<br>
+        <span class="pill blue">量能 +15</span> 5日均量 ÷ 20日均量 = 1.0~1.5<br>
+        <span class="pill blue">MACD +20</span> dif 贴近零轴下方（|dif|&lt;0.02 且 dif&lt;0）<br>
+        <span class="pill blue">RSI +15</span> 30~50<br>
+        <span class="pill blue">CCI +10</span> |CCI| ≤ 100<br>
+        <span class="pill blue">位置 +20</span> 现价处 20 日区间下沿（&lt;30%）
+      </div>
+    </div>
+    <div class="card">
+      <div class="scorebar"><span class="label">震仓期</span><div class="bar"><div class="fill" style="width:87%;background:var(--purple)"></div></div><span class="val">满分70</span></div>
+      <div class="tl-body">
+        <span class="pill purple">放量 +25</span> 5日均量 ÷ 20日均量 &gt; 2.0<br>
+        <span class="pill purple">超卖 +20</span> RSI &lt; 35<br>
+        <span class="pill purple">CCI +15</span> CCI &lt; −100<br>
+        <span class="pill purple">涨幅 +10</span> 60日涨幅 10%~25%
+      </div>
+    </div>
+    <div class="card">
+      <div class="scorebar"><span class="label">洗盘期</span><div class="bar"><div class="fill" style="width:62%;background:var(--cyan)"></div></div><span class="val">满分50</span></div>
+      <div class="tl-body">
+        <span class="pill cyan">贴均线 +25</span> MA粘合 &lt;3% 且 |MA5−MA10|/MA10 &lt; 2%<br>
+        <span class="pill cyan">RSI +15</span> 40~60<br>
+        <span class="pill cyan">涨幅 +10</span> 60日涨幅 30%~60%
+      </div>
+    </div>
+    <div class="card">
+      <div class="scorebar"><span class="label">主升浪</span><div class="bar"><div class="fill" style="width:100%;background:var(--red)"></div></div><span class="val">满分85</span></div>
+      <div class="tl-body">
+        <span class="pill red">多头排列 +30</span> MA5 &gt; MA10 &gt; MA20 &gt; MA60<br>
+        <span class="pill red">MACD +20</span> dif&gt;0 且 红柱&gt;0<br>
+        <span class="pill red">RSI +15</span> 50~80<br>
+        <span class="pill red">CCI +10</span> CCI &gt; 100<br>
+        <span class="pill red">涨幅 +10</span> 60日涨幅 50%~150%
+      </div>
+    </div>
+    <div class="card">
+      <div class="scorebar"><span class="label">派发期</span><div class="bar"><div class="fill" style="width:62%;background:var(--green)"></div></div><span class="val">满分50</span></div>
+      <div class="tl-body">
+        <span class="pill green">高位放量 +25</span> 量能&gt;2倍 且 现价处 20 日区间上沿（&gt;80%）<br>
+        <span class="pill green">超买 +15</span> RSI &gt; 80<br>
+        <span class="pill green">涨幅 +10</span> 60日涨幅 &gt; 80%
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="border-color:rgba(240,185,11,.5)">
+    <h3 style="margin-top:0">② 门槛与兜底（防"无阶段"导致空仓）</h3>
+    <div class="tl-body">
+      <span class="pill gold">命中门槛</span> 最高分 ≥ 50 → 取该阶段；否则兜底分级：<br>
+      <span class="chain" style="margin:8px 0">
+        <span class="node">MA5 &gt; MA20 且 60日涨幅 &gt; 20%</span><span class="arrow">→</span><span class="node hot">主升浪</span>
+        <span class="node" style="margin-left:14px">MA5 &gt; MA20（其余）</span><span class="arrow">→</span><span class="node gold">洗盘期</span>
+        <span class="node" style="margin-left:14px">其余</span><span class="arrow">→</span><span class="node">吸筹期</span>
+      </span>
+      <span class="pill blue">设计意图</span> 阈值 50 是<b>主动放宽</b>的（注释明确"降低阈值，确保有股票能达标"）——宁可给一个宽松阶段，也不让全池 'none' 空仓观望。
+    </div>
+  </div>
+
+  <h3>③ 阶段 × 仓位 × 做T方向（一张表看懂）</h3>
+  <div class="tbl-scroll">
+    <table>
+      <tr><th>阶段</th><th>底仓比例</th><th>做T方向</th><th>含义</th></tr>
+      <tr><td style="color:var(--blue)">吸筹 accumulation</td><td><b>40%</b></td><td>short_first 倒T优先</td><td>低位震荡，先高抛低吸，主要靠倒T摊成本</td></tr>
+      <tr><td style="color:var(--cyan)">洗盘 wash</td><td><b>60%</b></td><td>both 正T+倒T</td><td>中枢洗盘，涨跌都给做T机会，双向吃波动</td></tr>
+      <tr><td style="color:var(--purple)">震仓 shake</td><td><b>60%</b></td><td>long_first 正T优先</td><td>急跌洗出恐慌盘 → 优先低吸，等反弹平T</td></tr>
+      <tr><td style="color:var(--red)">主升 trend</td><td><b>70%</b></td><td>none 不做T</td><td>单边趋势，做T容易卖飞，只拿底仓</td></tr>
+      <tr><td style="color:var(--green)">派发 distribution</td><td><b>0%</b>（不开新仓）</td><td>short_only 只减不加</td><td>高位出货，逢高只减仓，永不低吸</td></tr>
+      <tr><td>未识别 none</td><td>30%（保底）</td><td>both</td><td>给 30% 仓位避免空仓</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- ==================== 三、盘前选股 ==================== -->
+<section>
+  <h2>三、09:00 盘前选股：55 只 → 3 只 <span class="time">量比排序</span></h2>
+  <div class="desc">固定股票池（<b>55 只科技股手工维护</b>：5G/光模块/半导体/算力/PCB 产业链），盘前扫一遍池子，不是全市场选股——<b>先锁定板块，再挑量能</b>。</div>
+
+  <div class="funnel">
+    <div class="funnel-row">
+      <div class="funnel-num">55</div>
+      <div class="funnel-name">固定股票池</div>
+      <div class="funnel-detail">科技股名单（601138 工业富联 / 688256 寒武纪 / 688981 中芯国际 / 002371 北方华创 … 人工维护）</div>
+    </div>
+    <div class="funnel-arrow">▼</div>
+    <div class="funnel-row">
+      <div class="funnel-num">60日</div>
+      <div class="funnel-name">指标计算</div>
+      <div class="funnel-detail">MA5/10/20/60 · MACD(12,26,9) · RSI(14) · CCI(14) · 量能比 · 20日位置 · 60日涨幅</div>
+    </div>
+    <div class="funnel-arrow">▼</div>
+    <div class="funnel-row">
+      <div class="funnel-num" style="color:var(--blue)">2道</div>
+      <div class="funnel-name">基础过滤</div>
+      <div class="funnel-detail">
+        <span class="pill blue">① 年线之上</span> 收盘 &gt; 年线 × 1.05
+        <span class="pill blue">② MA20之上</span> 收盘 &gt; MA20 —— 趋势基本要求，过滤掉破位下跌股
+      </div>
+    </div>
+    <div class="funnel-arrow">▼</div>
+    <div class="funnel-row">
+      <div class="funnel-num" style="color:var(--red)">vol5</div>
+      <div class="funnel-name">量比排序</div>
+      <div class="funnel-detail">vol5 = 后5日均量 ÷ 前5日均量（<b>最近在放量</b>的优先）</div>
+    </div>
+    <div class="funnel-arrow">▼</div>
+    <div class="funnel-row" style="border-color:rgba(240,185,11,.5)">
+      <div class="funnel-num" style="color:var(--gold)">3只</div>
+      <div class="funnel-name" style="color:var(--gold)">selected_stocks</div>
+      <div class="funnel-detail">vol5 降序取前 3（= g.max_positions）；3 只全部进入阶段识别 + 做T监控 + 风控</div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:10px">
+    <span class="pill gold">stage_data 存档</span> 每只入选股票记录：stage 阶段 / scores 五阶段分 / vol5 / 全部指标 / ma250 / <b>昨日VWAP</b>（money÷volume，做T参考基准）/ allowed_t 方向 / base_position_ratio 底仓比例 —— 全天各处直接读档，不重复计算。
+  </div>
+</section>
+
+<!-- ==================== 四、09:31 初始建仓 ==================== -->
+<section>
+  <h2>四、09:31 开盘初始建仓 <span class="time">按阶段下底仓</span></h2>
+  <div class="desc">本策略的核心修复点之一：<b>原版只有盘中做T、没有底仓逻辑（没有底仓就无法做T）</b>，此版在 09:31 先按阶段建立底仓，盘中做T才有操作对象。</div>
+
+  <div class="chain">
+    <span class="node">选中且无持仓</span><span class="arrow">→</span>
+    <span class="node gold">阶段 ≠ 派发期</span><span class="arrow">→</span>
+    <span class="node">目标 = 总资产 × 阶段底仓比例</span><span class="arrow">→</span>
+    <span class="node hot">封顶 33% 单票上限</span><span class="arrow">→</span>
+    <span class="node">≥ 1万元才下单</span><span class="arrow">→</span>
+    <span class="node">order_target_value 一次性到位</span>
+  </div>
+
+  <div class="card">
+    <span class="pill red">跳过条件</span> 已有持仓（total_amount &gt; 0）跳过 ｜ 今日已开过仓（g.has_opened）跳过 ｜ 派发期跳过（只减不增）<br>
+    <span class="pill gold">金额公式</span> target = min(总资产 × 底仓比例, 总资产 × 33%)；target &gt; 10000 才委托，否则放弃<br>
+    <span class="pill blue">一次性到位</span> order_target_value 直接把仓位打到目标值（不是增量买入），盘中做T买卖都基于这个底仓
+  </div>
+</section>
+
+<!-- ==================== 五、10:00 突破 ==================== -->
+<section>
+  <h2>五、10:00 强势突破决策 <span class="time">10点前涨幅 &gt; 7% 才算强</span></h2>
+  <div class="desc">10:00 前的强势才是真强势（早盘资金意图最真）。策略在 10:00 前每分钟记录盘中最高价，10:00 一锤定音。</div>
+
+  <div class="grid g2">
+    <div class="card">
+      <h3 style="margin-top:0">判定条件</h3>
+      <div class="tl-body">
+        <span class="pill gold">信号</span> pre_10am_high = 10:00 前盘中最高价（minute_level_monitor 10:00 前持续更新）<br>
+        <span class="pill red">突破幅度</span> breakout = (10点前最高 − 开盘价) ÷ 开盘价 <b>&gt; 7%</b>（g.params.open_breakout_pct）<br>
+        <span class="pill blue">排除</span> 派发期跳过
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">两种执行</h3>
+      <div class="tl-body">
+        <span class="pill blue">已有持仓</span> 当前仓位 &lt; 目标比例 × 90% → order_target_value 加仓至阶段标准（如洗盘期加至 60%）<br>
+        <span class="pill gold">无持仓</span> 强势股直接开仓：order_target_value(min(目标比例, 33%))，并标记已开仓<br>
+        <span class="pill purple">语义</span> 7% 强势确认 = 资金真金白银进场，此时介入赢面最大；是对 09:31 底仓的<b>二次确认加仓</b>通道
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 六、盘中做T ==================== -->
+<section>
+  <h2>六、盘中做T核心（1分钟级） <span class="time">VWAP网格 × 分钟形态 × 阶段方向</span></h2>
+  <div class="desc">每天最重的活：对 3 只持仓股每分钟检查一次（14:30 前），触发信号才动，<b>T 仓上限 = 持仓市值 × 30%</b>（t_max_ratio），全天做T只做底仓 30% 的头寸，防止做飞底仓。</div>
+
+  <h3>① 三要素：网格 / 形态 / 量</h3>
+  <div class="grid g3">
+    <div class="card">
+      <div class="tl-title" style="color:var(--gold)">VWAP 网格（偏离度）</div>
+      <div class="tl-body" style="margin-top:8px">
+        <b>VWAP</b> = 30根1分钟 money累计 ÷ volume累计（分时均价线）<br>
+        <b>deviation</b> = (现价 − VWAP) ÷ VWAP<br>
+        <span class="pill gold">普通阈值 1.5%</span> t_grid_threshold<br>
+        <span class="pill red">极端阈值 2.5%</span> t_grid_extreme（震仓期专用）<br>
+        <span class="pill blue">语义</span> 偏离均价线超 1.5% = 短线超买（卖点）或超卖（买点），回归均价线即平T
+      </div>
+    </div>
+    <div class="card">
+      <div class="tl-title" style="color:var(--purple)">分钟形态（3种）</div>
+      <div class="tl-body" style="margin-top:8px">
+        <span class="pill purple">尖顶 sharp_top</span> 近3分钟最大涨幅 &gt; 1.5% 且 现价回落至高点×0.998 以下（急拉滞涨）<br>
+        <span class="pill cyan">圆底 round_bottom</span> 8分钟内最低不在最后一根 且 现价反弹超低点×1.003（跌不动了）<br>
+        <span class="pill red">恐慌抛售 panic_selling</span> 最后一分钟量 &gt; 前3分钟均量×1.3 且 收跌（放量杀跌，超卖信号）
+      </div>
+    </div>
+    <div class="card">
+      <div class="tl-title" style="color:var(--cyan)">T 仓头寸计算</div>
+      <div class="tl-body" style="margin-top:8px">
+        max_t_value = 持仓市值 × 30%<br>
+        t_amount = max_t_value ÷ 现价，向下取整到 100 股<br>
+        <span class="pill gold">不足 100 股</span> 放弃本次做T（A股最小委托单位）<br>
+        <span class="pill blue">T+1 隔离</span> 正T买入的股数记入 intraday_buy，卖出时只平这个增量，不动底仓
+      </div>
+    </div>
+  </div>
+
+  <h3>② 阶段 × 触发条件 × 动作（做T规则总表）</h3>
+  <div class="tbl-scroll">
+    <table>
+      <tr><th>阶段</th><th>动作</th><th>买入/卖出触发（全条件满足）</th><th>平T / 买回条件</th></tr>
+      <tr>
+        <td style="color:var(--blue)">吸筹<br><span style="font-weight:400;color:var(--dim);font-size:12px">倒T优先</span></td>
+        <td><span class="pill red">倒T卖出</span></td>
+        <td>deviation &gt; <b>+1.5%</b> ＋ 尖顶 ＋ 当日未卖过 → 卖出 t_amount</td>
+        <td rowspan="6" style="vertical-align:middle">（见各阶段行内）</td>
+      </tr>
+      <tr>
+        <td style="color:var(--blue)">吸筹</td>
+        <td><span class="pill green">买回</span></td>
+        <td>deviation &lt; <b>−0.75%</b> 且 当日已卖出 → 原仓买回（赚 1.5%→−0.75% 差价）</td>
+      </tr>
+      <tr>
+        <td style="color:var(--cyan)">洗盘<br><span style="font-weight:400;color:var(--dim);font-size:12px">双向</span></td>
+        <td><span class="pill green">正T买入</span></td>
+        <td>deviation &lt; <b>−1.5%</b> ＋ 圆底 ＋ 当日未买过 → 买入 max_t_value</td>
+      </tr>
+      <tr>
+        <td style="color:var(--cyan)">洗盘</td>
+        <td><span class="pill red">倒T卖出 / 平正T</span></td>
+        <td>deviation &gt; <b>+1.5%</b> ＋ 尖顶 ＋ 当日未卖过 → 卖出 t_amount；<br>已正T买入 且 deviation &gt; <b>+1.2%</b> → 平T卖出（正T赚 1.5%→1.2% 段）</td>
+      </tr>
+      <tr>
+        <td style="color:var(--purple)">震仓<br><span style="font-weight:400;color:var(--dim);font-size:12px">正T优先</span></td>
+        <td><span class="pill green">正T买入</span></td>
+        <td>deviation &lt; <b>−2.5%</b>（极端阈值）＋ 恐慌抛售 ＋ 当日未买过 → 买入 max_t_value × <b>70%</b>（留余地）</td>
+      </tr>
+      <tr>
+        <td style="color:var(--purple)">震仓</td>
+        <td><span class="pill red">平正T</span></td>
+        <td>已正T买入 且 deviation &gt; <b>+1.5%</b> → 平T卖出（恐慌低吸 → 回归均价线止盈）</td>
+      </tr>
+      <tr>
+        <td style="color:var(--red)">主升</td>
+        <td colspan="3"><span class="pill gold">不做T（none）</span> —— 单边趋势中做T极易卖飞，只持有底仓，波动让给趋势</td>
+      </tr>
+      <tr>
+        <td style="color:var(--green)">派发<br><span style="font-weight:400;color:var(--dim);font-size:12px">只减不加</span></td>
+        <td><span class="pill red">减仓卖出</span></td>
+        <td>deviation &gt; <b>+1.5%</b> ＋ 尖顶 ＋ 当日未卖过 → 卖出 t_amount（高抛）</td>
+      </tr>
+      <tr>
+        <td style="color:var(--green)">派发</td>
+        <td><span class="pill green">买回80%</span></td>
+        <td>deviation &lt; <b>−1.5%</b> 且 当日已卖出 → 买回当日卖出量的 <b>80%</b>（保留 20% 减仓成果）</td>
+      </tr>
+    </table>
+  </div>
+
+  <div class="card" style="margin-top:10px">
+    <span class="pill gold">设计逻辑</span> 每个阶段都是"<b>网格 + 形态双确认</b>"：只有偏离度没有形态不触发（防止网格单调被趋势打脸），只有形态没有偏离度不触发（防止小波动频繁交易）。<br>
+    <span class="pill blue">一次性纪律</span> 每只股票每天每个方向只做<b>一次</b>（intraday_buy / intraday_sell 非 0 即锁），防止做T做成赌博。<br>
+    <span class="pill red">时间硬限</span> 14:30 后所有做T判断直接 return。
+  </div>
+</section>
+
+<!-- ==================== 七、风控 ==================== -->
+<section>
+  <h2>七、风控卖出体系 <span class="time">三层止损 + 一层止盈</span></h2>
+  <div class="desc">做T赚的是小钱，止损亏的是大钱——风控优先级永远高于做T逻辑（每分钟先跑 risk_management 再跑做T）。</div>
+
+  <div class="grid g2">
+    <div class="card" style="border-color:rgba(242,54,69,.4)">
+      <div class="tl-title" style="color:var(--red)">止损① 破20日线</div>
+      <div class="tl-body">现价 &lt; <b>MA20 × 0.98</b> → <b>清仓</b>。中期趋势走坏的唯一硬标准，做T也救不回来。</div>
+    </div>
+    <div class="card" style="border-color:rgba(242,54,69,.4)">
+      <div class="tl-title" style="color:var(--red)">止损② 成本 −8%</div>
+      <div class="tl-body">浮亏 ≤ <b>−8%</b>（相对持仓成本价）→ <b>清仓</b>。单票最大亏损硬顶，与均线止损双保险。</div>
+    </div>
+    <div class="card" style="border-color:rgba(14,203,129,.4)">
+      <div class="tl-title" style="color:var(--green)">止损③ 派发期破10日线</div>
+      <div class="tl-body">派发阶段 现价 &lt; <b>MA10 × 0.97</b> → <b>清仓</b>。派发期不留恋，跌破短均线立刻走人（比 20 日线更早离场）。</div>
+    </div>
+    <div class="card" style="border-color:rgba(240,185,11,.4)">
+      <div class="tl-title" style="color:var(--gold)">止盈 浮盈 &gt; 30%</div>
+      <div class="tl-body">盈利 &gt; <b>30%</b> → 卖出持仓的 <b>1/3</b>（落袋 + 留底仓继续吃趋势），分批止盈不一次走完。</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:6px">
+    <span class="pill red">触发顺序</span> 破20日线 → −8% → 派发破10日线，任一触发即清仓并 continue，不叠加<br>
+    <span class="pill gold">只防底仓风险</span> 日内做T的 T 仓由 14:55 强制平T处理，不在这里管
+  </div>
+</section>
+
+<!-- ==================== 八、交易环境 ==================== -->
+<section>
+  <h2>八、交易环境与参数 <span class="time">成本设定</span></h2>
+  <div class="tbl-scroll">
+    <table>
+      <tr><th>项</th><th>值</th><th>说明</th></tr>
+      <tr><td>佣金</td><td>万 3（买/卖各）</td><td>最低 5 元/笔</td></tr>
+      <tr><td>印花税</td><td>千 1（卖出）</td><td>close_tax=0.001</td></tr>
+      <tr><td>滑点</td><td>固定 0.5%</td><td>FixedSlippage(0.005)——做T本身赚的就是 1.5% 网格，滑点吃掉 1/3，是策略最大成本项</td></tr>
+      <tr><td>撮合</td><td>按信号撮合</td><td>match_by_signal=True；避免未来数据、真实价格</td></tr>
+      <tr><td>最大持仓</td><td>3 只</td><td>g.max_positions</td></tr>
+      <tr><td>单票上限</td><td>33%</td><td>max_single_position</td></tr>
+      <tr><td>T 仓上限</td><td>持仓市值 30%</td><td>t_max_ratio——做T只用底仓的 3 成头寸</td></tr>
+      <tr><td>网格阈值</td><td>1.5% / 极端 2.5%</td><td>t_grid_threshold / t_grid_extreme</td></tr>
+      <tr><td>突破阈值</td><td>7%</td><td>open_breakout_pct（10:00 前涨幅）</td></tr>
+      <tr><td>阶段门槛</td><td>50 分</td><td>score_threshold</td></tr>
+      <tr><td>做T截止</td><td>14:30</td><td>t_timelimit</td></tr>
+    </table>
+  </div>
+</section>
+
+<div class="foot">
+  做T策略 · 1分钟级波段做T（聚宽原版克隆 + 初始建仓/突破买入/阶段评分优化）· 克隆自 https://www.joinquant.com/post/67291 · 生成于 2026-08-21
+</div>
+
+</div>
+</body>
+</html>

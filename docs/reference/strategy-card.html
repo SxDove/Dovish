@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>趋势股量化策略 · 核心速览</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:-apple-system,"Noto Sans SC",sans-serif;background:#f8fafc;color:#1e293b;padding:1rem;font-size:14px;line-height:1.6}
+  .wrap{max-width:1000px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:0.75rem}
+  h1{grid-column:1/-1;font-size:1.3rem;border-bottom:2px solid #3b82f6;padding-bottom:0.3rem;margin-bottom:0}
+  h2{font-size:0.9rem;color:#3b82f6;margin-bottom:0.4rem;display:flex;align-items:center;gap:0.3rem}
+  h2 span{background:#3b82f6;color:#fff;font-size:0.65rem;border-radius:50%;width:1.1rem;height:1.1rem;display:inline-flex;align-items:center;justify-content:center}
+  .card{background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:0.6rem 0.8rem;break-inside:avoid}
+  table{width:100%;border-collapse:collapse;font-size:0.78rem;margin:0.3rem 0}
+  th{background:#f1f5f9;padding:0.25rem 0.4rem;text-align:left;font-weight:600;font-size:0.72rem}
+  td{padding:0.2rem 0.4rem;border-bottom:1px solid #f1f5f9}
+  .tag{display:inline-block;padding:0.05rem 0.4rem;border-radius:3px;font-size:0.65rem;font-weight:600}
+  .t1{background:#dbeafe;color:#1d4ed8}
+  .t2{background:#fef3c7;color:#b45309}
+  .t3{background:#dcfce7;color:#15803d}
+  .t4{background:#fce7f3;color:#be185d}
+  .flow{display:flex;flex-wrap:wrap;gap:0.2rem;font-size:0.72rem;margin:0.3rem 0}
+  .flow span{background:#f1f5f9;padding:0.1rem 0.35rem;border-radius:3px}
+  .flow .arr{background:none;padding:0}
+  code{background:#f1f5f9;padding:0.05rem 0.25rem;border-radius:2px;font-size:0.72rem}
+  .col{display:flex;flex-direction:column;gap:0.75rem}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0.3rem;margin:0.3rem 0}
+  .grid2 div{background:#f8fafc;padding:0.25rem 0.4rem;border-radius:4px;font-size:0.75rem;border:1px solid #e2e8f0}
+  .grid2 .ok{border-color:#86efac;background:#f0fdf4}
+  .grid2 .no{border-color:#fca5a5;background:#fef2f2;opacity:0.7}
+  @media(max-width:640px){.wrap{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>趋势股量化策略 · 核心速览</h1>
+
+<!-- 左栏 -->
+<div class="col">
+
+<div class="card">
+<h2><span>1</span>过滤链：5100 → 80只</h2>
+<div class="flow">
+<span class="t1">①北交所/科创/创业板</span><span class="arr">→</span>
+<span class="t1">②无效代码</span><span class="arr">→</span>
+<span class="t1">③上市≥365天</span><span class="arr">→</span>
+<span class="t1">④ST</span><span class="arr">→</span>
+<span class="t1">⑤停牌</span><span class="arr">→</span>
+<span class="t1">⑥名称含ST/退</span><span class="t2">basic池~3400只</span>
+</div>
+<div class="flow">
+<span class="t3">⑦成交额前40%</span><span class="arr">→</span>
+<span class="t3">⑧股价≥5元</span><span class="arr">→</span>
+<span class="t3">⑨市值50~3000亿</span><span class="arr">→</span>
+<span class="t3">⑩财务门控</span><span class="t4">full池~80只</span>
+</div>
+<p style="font-size:0.72rem;color:#64748b">basic池用于概念统计，full池用于选股。双缓存每月一次，每日清理ST/停牌/名称。</p>
+</div>
+
+<div class="card">
+<h2><span>2</span>财务门控 + 流动性</h2>
+<table>
+<tr><th>条件</th><th>字段</th><th>阈值</th></tr>
+<tr><td>C：净利同比</td><td><code>inc_net_profit_to_shareholders_year_on_year</code></td><td>≥ 25%</td></tr>
+<tr><td>A：ROE</td><td><code>roe</code></td><td>≥ 17%</td></tr>
+<tr><td>A：年增长率</td><td><code>inc_net_profit_to_shareholders_annual</code></td><td>≥ 25%</td></tr>
+</table>
+<p style="font-size:0.72rem">A或C至少一个通过。任一负数→剔除。数据缺失→剔除。</p>
+<p style="font-size:0.72rem"><strong>流动性</strong>：20日成交额前40%分位（不设固定金额，自适应）</p>
+</div>
+
+<div class="card">
+<h2><span>3</span>概念板块</h2>
+<p style="font-size:0.78rem">从 <strong>basic池</strong>（~3400只）找涨停股统计：</p>
+<div class="flow">
+<span>昨涨停概念TOP4</span><span class="arr">∪</span>
+<span>今竞价概念TOP4</span><span class="arr">→</span>
+<span class="t2">排除泛概念</span><span class="arr">→</span>
+<span class="t4">g.concept_pool</span>
+</div>
+<p style="font-size:0.72rem">排除：转融券标的/融资融券/深股通/沪股通/国企改革</p>
+</div>
+
+<div class="card">
+<h2><span>4</span>仓位与持股</h2>
+<div class="flow">
+<span>风控四维度</span><span class="arr">→</span>
+<span>仓位系数0~100%</span><span class="arr">→</span>
+<span>最大5只等权</span>
+</div>
+<table>
+<tr><th>系数</th><th>持仓</th><th>每只</th></tr>
+<tr><td>100%</td><td>5只</td><td>20%</td></tr>
+<tr><td>80%</td><td>4只</td><td>20%</td></tr>
+<tr><td>60%</td><td>3只</td><td>20%</td></tr>
+<tr><td>30%</td><td>1只</td><td>≤30%</td></tr>
+</table>
+<p style="font-size:0.72rem">极端风控：资金出逃→≤30% / 盘中急跌→≤30% / 午间大跌→≤50%</p>
+</div>
+
+</div>
+
+<!-- 右栏 -->
+<div class="col">
+
+<div class="card">
+<h2><span>5</span>六维评估 → 6种组合</h2>
+<p style="font-size:0.75rem;margin-bottom:0.3rem">开盘>1%才进入微结构计算→combo检测。震仓（均线交叉+RSI混沌+横盘）跳过。</p>
+<table>
+<tr><th>#</th><th>组合</th><th>核</th><th>开盘</th></tr>
+<tr><td style="font-weight:700;color:#1d4ed8">1</td><td>combo_3 突破放量</td><td>涨>4%+量>1.3+角度>25°</td><td>3-7%</td></tr>
+<tr><td style="font-weight:700;color:#b45309">2</td><td>combo_4 回踩低吸</td><td>多头+回踩MA10+MA20向上+缩量</td><td>>1%</td></tr>
+<tr><td style="font-weight:700;color:#ca8a04">3</td><td>combo_2 洗盘回调</td><td>回踩MA10+>MA20+RSI45-60</td><td>>1%</td></tr>
+<tr><td style="font-weight:700;color:#15803d">4</td><td>combo_1 吸筹地量</td><td>近MA20+RSI<40+地量</td><td>>1%</td></tr>
+<tr><td style="font-weight:700;color:#2563eb">5</td><td>combo_5 超跌反弹</td><td>5日跌>6%+RSI<28+远低于MA60</td><td>>1%</td></tr>
+<tr><td style="font-weight:700;color:#7c3aed">6</td><td>combo_6 多头排列</td><td>MA5>MA10>MA20+量>1.2</td><td>备用</td></tr>
+</table>
+<p style="font-size:0.72rem"><strong>评分</strong> = (核心满足数/总数×3 + 边缘满足数/总数×1)/4×100。核心全满足且≥90才命中。</p>
+</div>
+
+<div class="card">
+<h2><span>6</span>卖出</h2>
+<table>
+<tr><th>触发</th><th>动作</th></tr>
+<tr><td>开盘低开 ≤ -5%</td><td>立即卖出</td></tr>
+<tr><td><strong>ATR14跟踪止损</strong><br><code>止损价=最高价-ATR14×1.5</code></td><td>跌破卖出（只上不移）</td></tr>
+<tr><td>持有满10天</td><td>强制卖出</td></tr>
+<tr><td>尾盘跌停</td><td>强制卖出</td></tr>
+<tr><td>同概念≥3只炸板</td><td>批量卖出</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h2><span>7</span>交易日线</h2>
+<div class="grid2">
+<div>09:24 风控→仓位系数</div>
+<div>09:25 选股（缓存→概念→评估）</div>
+<div>09:27 开盘止损</div>
+<div>09:28 买入</div>
+<div>30-11:30 ATR止损/炸板(5分)/波动率(5分)</div>
+<div>11:30 午间风控</div>
+<div>14:30 尾盘强制卖出</div>
+<div>15:01-05 日志→汇总→重置</div>
+</div>
+</div>
+
+<div class="card">
+<h2><span>8</span>关键参数</h2>
+<table>
+<tr><th>参数</th><th>值</th></tr>
+<tr><td>最大持仓</td><td>5只</td></tr>
+<tr><td>六维选股上限</td><td>5只</td></tr>
+<tr><td>最长持有</td><td>10天</td></tr>
+<tr><td>ATR周期/倍数</td><td>14 / 1.5</td></tr>
+<tr><td>概念排除</td><td>转融券/融资融券/深股通/沪股通/国企改革</td></tr>
+<tr><td>成交额百分位</td><td>前40%</td></tr>
+<tr><td>财务C阈值</td><td>净利同比≥25%</td></tr>
+<tr><td>财务A阈值</td><td>ROE≥17% + 年增≥25%</td></tr>
+</table>
+</div>
+
+</div>
+
+</div>
+</body>
+</html>

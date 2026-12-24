@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>咕咕嘎嘎 ETF 策略 v1.0</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: #0f0f13;
+    color: #e8e8ed;
+    line-height: 1.7;
+    overflow-x: hidden;
+  }
+  .bg-glow {
+    position: fixed; top: -40%; left: -20%; width: 140%; height: 140%;
+    background: radial-gradient(ellipse at 30% 20%, rgba(59,130,246,.08) 0%, transparent 60%),
+                radial-gradient(ellipse at 70% 80%, rgba(139,92,246,.06) 0%, transparent 50%);
+    pointer-events: none; z-index: 0;
+  }
+  .container { max-width: 960px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+
+  /* Hero */
+  .hero {
+    padding: 80px 0 60px; text-align: center;
+    background: linear-gradient(180deg, rgba(59,130,246,.06) 0%, transparent 100%);
+  }
+  .hero-badge {
+    display: inline-block; padding: 4px 14px; border-radius: 20px;
+    background: rgba(59,130,246,.12); border: 1px solid rgba(59,130,246,.2);
+    font-size: 12px; font-weight: 600; color: #60a5fa; letter-spacing: .5px; margin-bottom: 20px;
+  }
+  .hero h1 {
+    font-size: clamp(36px, 6vw, 56px); font-weight: 800;
+    background: linear-gradient(135deg, #f0f0f5 0%, #818cf8 50%, #60a5fa 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    line-height: 1.15; margin-bottom: 12px;
+  }
+  .hero .subtitle {
+    font-size: 18px; color: #888; max-width: 600px; margin: 0 auto 28px;
+  }
+  .hero-stats {
+    display: flex; justify-content: center; gap: 32px; flex-wrap: wrap;
+  }
+  .hero-stat {
+    text-align: center;
+  }
+  .hero-stat .num { font-size: 28px; font-weight: 700; color: #e8e8ed; }
+  .hero-stat .label { font-size: 12px; color: #666; margin-top: 2px; }
+
+  /* Cards */
+  .card {
+    background: linear-gradient(145deg, #1a1a22 0%, #16161d 100%);
+    border: 1px solid #2a2a35; border-radius: 16px; padding: 32px;
+    margin-bottom: 24px; transition: border-color .2s;
+  }
+  .card:hover { border-color: #3a3a4a; }
+  .card-title {
+    font-size: 16px; font-weight: 700; margin-bottom: 16px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .card-title .icon { width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
+  .icon-blue { background: rgba(59,130,246,.15); color: #60a5fa; }
+  .icon-purple { background: rgba(139,92,246,.15); color: #a78bfa; }
+  .icon-green { background: rgba(16,185,129,.15); color: #34d399; }
+  .icon-orange { background: rgba(251,146,60,.15); color: #fb923c; }
+  .icon-red { background: rgba(239,68,68,.15); color: #f87171; }
+
+  /* Grid */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+  @media (max-width: 700px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+  /* Tags */
+  .tag {
+    display: inline-block; padding: 2px 10px; border-radius: 6px;
+    font-size: 11px; font-weight: 600; margin: 2px;
+  }
+  .tag-tech { background: rgba(59,130,246,.12); color: #60a5fa; }
+  .tag-energy { background: rgba(251,146,60,.12); color: #fb923c; }
+  .tag-commodity { background: rgba(16,185,129,.12); color: #34d399; }
+  .tag-hk { background: rgba(139,92,246,.12); color: #a78bfa; }
+  .tag-global { background: rgba(236,72,153,.12); color: #f472b6; }
+  .tag-gold { background: rgba(234,179,8,.12); color: #eab308; }
+
+  /* Table */
+  .etf-table {
+    width: 100%; border-collapse: collapse; font-size: 13px;
+  }
+  .etf-table th {
+    text-align: left; padding: 8px 12px; font-weight: 600; color: #888;
+    border-bottom: 1px solid #2a2a35; font-size: 11px; text-transform: uppercase; letter-spacing: .5px;
+  }
+  .etf-table td { padding: 8px 12px; border-bottom: 1px solid #1e1e28; }
+  .etf-table tr:last-child td { border-bottom: none; }
+  .etf-table .code { font-family: 'SF Mono', 'Fira Code', monospace; color: #60a5fa; font-size: 12px; }
+  .etf-table .name { color: #c8c8d0; }
+
+  /* Flow */
+  .flow { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; padding: 12px 0; }
+  .flow-step {
+    padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    background: #1a1a22; border: 1px solid #2a2a35;
+  }
+  .flow-arrow { color: #555; font-size: 18px; }
+
+  /* Formula */
+  .formula {
+    background: #12121a; border: 1px solid #2a2a35; border-radius: 10px;
+    padding: 16px 20px; font-family: 'SF Mono', 'Fira Code', monospace;
+    font-size: 13px; line-height: 2; margin: 8px 0; overflow-x: auto;
+    color: #c8c8d0;
+  }
+  .formula .hl-b { color: #60a5fa; } .formula .hl-g { color: #34d399; } .formula .hl-o { color: #fb923c; }
+  .formula .hl-p { color: #a78bfa; } .formula .hl-r { color: #f87171; } .formula .comment { color: #555; }
+
+  /* Section */
+  .section { padding: 32px 0; }
+  .section-title {
+    font-size: 20px; font-weight: 700; margin-bottom: 20px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .section-title .num {
+    width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(59,130,246,.12); color: #60a5fa; font-size: 14px; font-weight: 700;
+  }
+
+  /* Timeline */
+  .timeline { position: relative; padding-left: 28px; }
+  .timeline::before {
+    content: ''; position: absolute; left: 10px; top: 4px; bottom: 4px;
+    width: 2px; background: #2a2a35;
+  }
+  .tl-item { position: relative; padding: 10px 0 10px 16px; }
+  .tl-item::before {
+    content: ''; position: absolute; left: -24px; top: 16px;
+    width: 10px; height: 10px; border-radius: 50%; background: #3a3a4a; border: 2px solid #1a1a22;
+  }
+  .tl-item .time { font-size: 12px; color: #60a5fa; font-weight: 600; }
+  .tl-item .desc { font-size: 14px; color: #b0b0b8; margin-top: 2px; }
+
+  /* Footer */
+  .footer { text-align: center; padding: 40px 0; color: #555; font-size: 13px; }
+  .footer a { color: #60a5fa; text-decoration: none; }
+</style>
+</head>
+<body>
+
+<div class="bg-glow"></div>
+
+<!-- Hero -->
+<section class="hero">
+  <div class="container">
+    <div class="hero-badge">MA(5/10/20) + RSI 双核择时</div>
+    <h1>咕咕嘎嘎 ETF 策略</h1>
+    <p class="subtitle">基于聚宽平台的单标的全仓轮动策略&nbsp;·&nbsp;30 只 ETF 覆盖 A 股 + 港股 + 日经纳指 + 商品 + 贵金属</p>
+    <div class="hero-stats">
+      <div class="hero-stat"><div class="num">30</div><div class="label">ETF 池</div></div>
+      <div class="hero-stat"><div class="num">1</div><div class="label">同时持仓</div></div>
+      <div class="hero-stat"><div class="num">100</div><div class="label">评分满分</div></div>
+      <div class="hero-stat"><div class="num">13:00</div><div class="label">每日轮动</div></div>
+    </div>
+  </div>
+</section>
+
+<div class="container">
+
+  <!-- 策略流程 -->
+  <section class="section">
+    <div class="section-title"><span class="num">⚡</span> 每日执行流水线</div>
+    <div class="card">
+      <div class="flow">
+        <span class="flow-step">🔄 13:00 评分</span>
+        <span class="flow-arrow">→</span>
+        <span class="flow-step">📊 排序取 #1</span>
+        <span class="flow-arrow">→</span>
+        <span class="flow-step">📤 卖出旧仓</span>
+        <span class="flow-arrow">→</span>
+        <span class="flow-step">📥 全仓买入 #1</span>
+        <span class="flow-arrow">→</span>
+        <span class="flow-step">📋 15:05 盘后总结</span>
+      </div>
+      <div style="text-align:center;color:#666;font-size:13px;margin-top:8px;">单只持仓 · 无止损 · 靠评分系统自然轮动</div>
+    </div>
+  </section>
+
+  <!-- ETF 池 -->
+  <section class="section">
+    <div class="section-title"><span class="num">1</span> ETF 池 — 11 大类 30 只</div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title"><span class="icon icon-blue">⚙</span> 科技线</div>
+        <table class="etf-table">
+          <tr><td><span class="code">513310</span></td><td class="name">中韩半导体ETF</td><td><span class="tag tag-tech">芯片</span></td></tr>
+          <tr><td><span class="code">159516</span></td><td class="name">半导体设备ETF</td><td><span class="tag tag-tech">设备</span></td></tr>
+          <tr><td><span class="code">159732</span></td><td class="name">消费电子ETF华夏</td><td><span class="tag tag-tech">消费电子</span></td></tr>
+          <tr><td><span class="code">588170</span></td><td class="name">科创半导</td><td><span class="tag tag-tech">科创板</span></td></tr>
+          <tr><td><span class="code">159995</span></td><td class="name">芯片ETF华夏</td><td><span class="tag tag-tech">芯片</span></td></tr>
+          <tr><td><span class="code">515880</span></td><td class="name">通信ETF(含CPO)</td><td><span class="tag tag-tech">光通信</span></td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <div class="card-title"><span class="icon icon-orange">⚡</span> 电力 / 电网 / 机器人</div>
+        <table class="etf-table">
+          <tr><td><span class="code">159611</span></td><td class="name">电力ETF广发</td><td><span class="tag tag-energy">电力</span></td></tr>
+          <tr><td><span class="code">159326</span></td><td class="name">电网设备ETF华夏</td><td><span class="tag tag-energy">电网</span></td></tr>
+          <tr><td><span class="code">562500</span></td><td class="name">机器人ETF</td><td><span class="tag tag-tech">机器人</span></td></tr>
+        </table>
+        <div style="margin-top:16px;"><div class="card-title" style="margin-bottom:8px;"><span class="icon icon-green">☀</span> 新能源</div>
+        <table class="etf-table">
+          <tr><td><span class="code">516160</span></td><td class="name">新能源ETF</td><td><span class="tag tag-energy">新能源</span></td></tr>
+          <tr><td><span class="code">515790</span></td><td class="name">光伏ETF</td><td><span class="tag tag-energy">光伏</span></td></tr>
+          <tr><td><span class="code">159755</span></td><td class="name">电池ETF广发</td><td><span class="tag tag-energy">电池</span></td></tr>
+        </table></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span class="icon icon-purple">🛰</span> 卫星 / 港股</div>
+        <table class="etf-table">
+          <tr><td><span class="code">159206</span></td><td class="name">卫星ETF永赢</td><td><span class="tag tag-tech">卫星</span></td></tr>
+          <tr><td><span class="code">513120</span></td><td class="name">港股创新药ETF</td><td><span class="tag tag-hk">港股</span></td></tr>
+          <tr><td><span class="code">159892</span></td><td class="name">恒生医药ETF华夏</td><td><span class="tag tag-hk">港股</span></td></tr>
+          <tr><td><span class="code">513180</span></td><td class="name">恒生科技ETF</td><td><span class="tag tag-hk">港股</span></td></tr>
+          <tr><td><span class="code">513330</span></td><td class="name">恒生互联ETF</td><td><span class="tag tag-hk">港股</span></td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <div class="card-title"><span class="icon icon-red">🌏</span> 日经 / 纳指</div>
+        <table class="etf-table">
+          <tr><td><span class="code">513520</span></td><td class="name">日经225ETF</td><td><span class="tag tag-global">日经</span></td></tr>
+          <tr><td><span class="code">513100</span></td><td class="name">纳指ETF</td><td><span class="tag tag-global">纳指</span></td></tr>
+          <tr><td><span class="code">159509</span></td><td class="name">纳指科技ETF景顺</td><td><span class="tag tag-global">纳指科技</span></td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <div class="card-title"><span class="icon icon-green">🛢</span> 商品</div>
+        <table class="etf-table">
+          <tr><td><span class="code">159870</span></td><td class="name">化工ETF鹏华</td><td><span class="tag tag-commodity">化工</span></td></tr>
+          <tr><td><span class="code">501018</span></td><td class="name">南方原油</td><td><span class="tag tag-commodity">原油</span></td></tr>
+          <tr><td><span class="code">159985</span></td><td class="name">豆粕ETF华夏</td><td><span class="tag tag-commodity">豆粕</span></td></tr>
+          <tr><td><span class="code">515220</span></td><td class="name">煤炭ETF</td><td><span class="tag tag-commodity">煤炭</span></td></tr>
+          <tr><td><span class="code">159518</span></td><td class="name">标普油气ETF嘉实</td><td><span class="tag tag-commodity">油气</span></td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <div class="card-title"><span class="icon icon-gold">🥇</span> 贵金属 / 金融</div>
+        <table class="etf-table">
+          <tr><td><span class="code">518880</span></td><td class="name">黄金ETF</td><td><span class="tag tag-gold">黄金</span></td></tr>
+          <tr><td><span class="code">161226</span></td><td class="name">国投白银LOF</td><td><span class="tag tag-gold">白银</span></td></tr>
+          <tr><td><span class="code">512400</span></td><td class="name">有色ETF</td><td><span class="tag tag-commodity">有色</span></td></tr>
+          <tr><td><span class="code">512800</span></td><td class="name">银行ETF</td><td><span class="tag tag-energy">银行</span></td></tr>
+          <tr><td><span class="code">512880</span></td><td class="name">证券ETF</td><td><span class="tag tag-energy">证券</span></td></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 评分系统 -->
+  <section class="section">
+    <div class="section-title"><span class="num">2</span> 评分系统 (0-100)</div>
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-title"><span class="icon icon-blue">📈</span> 趋势分 0-40</div>
+        <div style="font-size:13px;color:#888;margin-bottom:12px;">MA5/10/20 排列形态 + 价格相对位置</div>
+        <div class="formula">
+          <span class="hl-b">多头排列</span> MA5>MA10>MA20<br>
+          <span style="padding-left:16px;">间距充裕 → <span class="hl-b">20分</span></span><br>
+          <span style="padding-left:16px;">间距收窄 → 15分</span><br>
+          <span class="hl-o">多头收敛</span> MA5≈MA10>MA20 → 10分<br>
+          <span class="hl-r">空头排列</span> MA5&lt;MA10&lt;MA20 → 0~2分
+        </div>
+        <div class="formula" style="margin-top:8px;">
+          <span class="hl-g">价格>MA20+MA10</span> → 15~20分<br>
+          <span>价格>MA20&lt;MA10</span> → 10分<br>
+          <span class="hl-r">价格&lt;MA20</span> → 0~5分
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span class="icon icon-purple">📊</span> RSI 分 0-30</div>
+        <div style="font-size:13px;color:#888;margin-bottom:12px;">RSI(14) 位置 + RSI(5)/RSI(14) 方向</div>
+        <div class="formula">
+          <span class="comment">/* 上升趋势中 */</span><br>
+          RSI14 30~50 → <span class="hl-g">12~15分</span> ← 黄金买点<br>
+          RSI14 50~65 → 6~10分<br>
+          RSI14 &gt;80 → <span class="hl-r">0~3分</span> ← 极端超买<br><br>
+          <span class="comment">/* RSI方向一致性 */</span><br>
+          RSI5↑ + RSI14↑ → <span class="hl-b">10~15分</span><br>
+          RSI5↓ + RSI14↓ → 0~2分
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span class="icon icon-orange">📉</span> 强度分 0-30</div>
+        <div style="font-size:13px;color:#888;margin-bottom:12px;">5/10/20 日涨幅加权归一化</div>
+        <div class="formula">
+          强度 = (5日×0.5 + 10日×0.3 + 20日×0.2) × 3<br><br>
+          <span class="comment">/* 涨幅归一化到 0~10 */</span><br>
+          <span class="hl-o">-10%</span> → 0分<br>
+          <span class="hl-b">+15%</span> → 10分
+        </div>
+      </div>
+    </div>
+
+    <!-- 调整项 -->
+    <div class="card" style="margin-top:0;">
+      <div class="card-title"><span class="icon icon-green">✨</span> 调整项</div>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;">
+        <span style="padding:6px 14px;border-radius:8px;background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.15);font-size:13px;">
+          <span style="color:#60a5fa;font-weight:700;">动量奖</span> 价格>MA20 + RSI>50 → 总分×1.1
+        </span>
+        <span style="padding:6px 14px;border-radius:8px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.15);font-size:13px;">
+          <span style="color:#f87171;font-weight:700;">弱势减</span> 空头排列 + RSI&lt;30 → 总分×0.5
+        </span>
+        <span style="padding:6px 14px;border-radius:8px;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.15);font-size:13px;">
+          <span style="color:#34d399;font-weight:700;">九转买</span> 下跌9转 ≥7 → 加 7~10 分
+        </span>
+        <span style="padding:6px 14px;border-radius:8px;background:rgba(251,146,60,.1);border:1px solid rgba(251,146,60,.15);font-size:13px;">
+          <span style="color:#fb923c;font-weight:700;">九转卖</span> 上涨9转 ≥7 → 减 7~10 分
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 交易规则 -->
+  <section class="section">
+    <div class="section-title"><span class="num">3</span> 交易规则</div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title"><span class="icon icon-green">📥</span> 买入条件</div>
+        <ul style="list-style:none;font-size:14px;color:#b0b0b8;">
+          <li style="padding:6px 0;">✓ 评分排行第 <strong>1</strong> 名</li>
+          <li style="padding:6px 0;">✓ 总分 ≥ <strong>50</strong></li>
+          <li style="padding:6px 0;">✓ 当前价 > <strong>MA20</strong>（趋势过滤）</li>
+          <li style="padding:6px 0;">✓ 非停牌</li>
+          <li style="padding:6px 0;">✓ 近 3 日无单日跌 > <strong>5%</strong></li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-title"><span class="icon icon-red">📤</span> 卖出条件</div>
+        <ul style="list-style:none;font-size:14px;color:#b0b0b8;">
+          <li style="padding:6px 0;">✗ 总分 < <strong>30</strong> → 评分卖出</li>
+          <li style="padding:6px 0;">✗ 价格跌破 MA20 × <strong>0.95</strong> → 破位卖出</li>
+          <li style="padding:6px 0;">✗ 被更高分 ETF 轮动换仓</li>
+          <li style="padding:6px 0;">✗ 降分掉出排名 → 直接换入 #1</li>
+        </ul>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="icon icon-purple">🔄</span> 轮动逻辑</div>
+      <div class="timeline">
+        <div class="tl-item"><span class="time">13:00</span><div class="desc">遍历 30 只 ETF 计算 <strong>趋势+RSI+强度</strong> 综合评分</div></div>
+        <div class="tl-item"><span class="time">13:00</span><div class="desc">按评分降序排列，输出 Top 排行日志</div></div>
+        <div class="tl-item"><span class="time">13:00</span><div class="desc">如果持仓评分 < 50 掉出排名 → <strong>无条件换入 #1</strong></div></div>
+        <div class="tl-item"><span class="time">13:00</span><div class="desc">如果持仓评分 < 30 或破位 → <strong>卖出换入 #1</strong></div></div>
+        <div class="tl-item"><span class="time">13:00</span><div class="desc">如果持仓不是 #1 且 #1 评分更高 → <strong>轮动换仓</strong></div></div>
+        <div class="tl-item"><span class="time">13:00</span><div class="desc">如果持仓就是 #1 → <strong>持有不动</strong></div></div>
+        <div class="tl-item"><span class="time">15:05</span><div class="desc">盘后总结：收益 / 持仓 / 现金</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 策略参数 -->
+  <section class="section">
+    <div class="section-title"><span class="num">4</span> 核心参数</div>
+    <div class="grid-3">
+      <div class="card" style="text-align:center;"><div style="font-size:13px;color:#888;">MA 均线</div><div style="font-size:28px;font-weight:700;color:#60a5fa;padding:8px 0;">5 / 10 / 20</div><div style="font-size:12px;color:#555;">短期 / 中期 / 长期</div></div>
+      <div class="card" style="text-align:center;"><div style="font-size:13px;color:#888;">RSI 周期</div><div style="font-size:28px;font-weight:700;color:#a78bfa;padding:8px 0;">14 / 5</div><div style="font-size:12px;color:#555;">标准 / 短线方向</div></div>
+      <div class="card" style="text-align:center;"><div style="font-size:13px;color:#888;">阈值</div><div style="font-size:28px;font-weight:700;color:#34d399;padding:8px 0;">50 / 30</div><div style="font-size:12px;color:#555;">买入 / 卖出</div></div>
+    </div>
+  </section>
+
+  <!-- 日志示例 -->
+  <section class="section">
+    <div class="section-title"><span class="num">5</span> 日志示例</div>
+    <div class="card">
+      <div class="formula" style="font-size:12px;line-height:2.2;">
+        <span style="color:#555;">2024-01-30 13:00:00 - INFO - 【午后交易】2024-01-30</span><br>
+        <span style="color:#666;">  ✓ 纳指ETF(513100.XSHG) 总分 80.7 = 趋势 38+RSI 19+强度 17 | MA5:1.274 MA10:1.259 MA20:1.231 | RSI14:74.1 | 九转买0卖1 | 调整:[动量奖]</span><br>
+        <span style="color:#666;">  ✓ 煤炭ETF(515220.XSHG) 总分 78.9 = 趋势 23+RSI 14+强度 17 | ... | 九转买9卖0 | 调整:[九转买9完成+10]</span><br>
+        <span style="color:#555;">  【评分排行】共9只ETF通过过滤器</span><br>
+        <span style="color:#60a5fa;">  【轮动卖出】煤炭ETF 评分78.9 → #1 纳指科技ETF景顺 评分86.6 | 持有盈亏+1.54%</span><br>
+        <span style="color:#34d399;">  【轮动买入#1】纳指科技ETF景顺(159509.XSHE) 评分86.6 (趋势40+RSI19+强度20) | MA20:1.122 现价:1.206</span><br>
+        <span style="color:#555;">2024-01-30 15:05:00 - 【盘后总结】总资产: 96385.87 | 累计收益: -3.61%</span><br><br>
+        <span style="color:#555;">2024-01-31 13:00:00</span><br>
+        <span style="color:#f87171;">  ✗ 中韩芯片 价格1.070&lt;MA201.129, 总分30.7</span><br>
+        <span style="color:#f87171;">  ✗ 科创半导 停牌</span><br>
+        <span style="color:#f87171;">  ✗ 通信ETF 近3日单日跌幅&gt;5%</span><br>
+        <span style="color:#60a5fa;">  ✓ 标普油气ETF嘉实(159518.XSHG) 总分 88.3 = 趋势23+RSI23+强度16</span><br>
+        <span style="color:#60a5fa;">  【轮动卖出】纳指科技 评分63.8 → #1 标普油气ETF 评分88.3 | 持有盈亏-2.82%</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 设计参考 -->
+  <section class="section">
+    <div class="section-title"><span class="num">6</span> 参考文献</div>
+    <div class="grid-2">
+      <div class="card">
+        <div style="font-size:13px;font-weight:600;margin-bottom:8px;">学术文献</div>
+        <ul style="list-style:none;font-size:13px;color:#888;">
+          <li style="padding:4px 0;">• Faber (2007) — 10月均线趋势过滤, Sharpe 0.76</li>
+          <li style="padding:4px 0;">• Wilder (1978) — RSI(14) 原始定义</li>
+          <li style="padding:4px 0;">• Ozbayoglu & Erkut — GA优化RSI, 年化24%</li>
+          <li style="padding:4px 0;">• Santos & Torrent (2022) — RSI组合优化</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div style="font-size:13px;font-weight:600;margin-bottom:8px;">策略参考</div>
+        <ul style="list-style:none;font-size:13px;color:#888;">
+          <li style="padding:4px 0;">• 五福闹新春 V5.0/V7.0 — ETF池 + 过滤体系</li>
+          <li style="padding:4px 0;">• 末墨 ETF 动量轮动 — 执行框架 + 风控</li>
+          <li style="padding:4px 0;">• 七星系列 — 评分体系参考</li>
+          <li style="padding:4px 0;">• 中国银河证券 (2023) — 多周期MA评分轮动, 夏普1.25</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<div class="footer">
+  咕咕嘎嘎 ETF 策略 v1.0 · 聚宽(JoinQuant)平台 · 开源在 Dovish 项目
+</div>
+
+</body>
+</html>

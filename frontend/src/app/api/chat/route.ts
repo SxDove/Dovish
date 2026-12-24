@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 
-const API = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+// 服务端路由，后端在本地运行
+const API = "http://127.0.0.1:8000";
 
 const client = new OpenAI({
   apiKey: process.env.DEEPSEEK_API_KEY,
@@ -32,23 +33,10 @@ const SYSTEM_PROMPT = `你是一个A股量化分析助手，名叫 Dovish。你�
 
 > 析：达标项用数据说话，不达标项点明差多少及影响。
 
-#### 二、技术信号面板
-| 指标 | 数值 | 信号含义 |
-| :--- | :--- | :--- |
-| ADX 趋势 | **xx** | 趋势明确 / 震荡 |
-| 趋势位置 | **AMA 线上/下** | 支撑=xx / 阻力=xx |
-| 多空共振 | **x/6** | 偏多 / 偏空 |
-| EWO 动量 | **±x.xxxx** | 扩张 / 收缩 |
-| PER 相位 | gap_z=**x.xx** | 偏热 / 中性 / 偏冷 |
-| AMPE 压力 | **x.xxx** | 低压 / 中压 / 高压 |
-| 决策建议 | **持有/减半/卖出** | 一句话理由 |
-
-> 真实数据来自项目信号系统，不编造。
-
-#### 三、板块定位
+#### 二、板块定位
 > 同行业CANSLIM入选股按评分排序，点明该股在板块中的相对位置。
 
-#### 四、综合研判
+#### 三、综合研判
 **优势**：…　**短板**：…　**风险**：…　**参考思路**：…
 
 ## 格式规则
@@ -132,89 +120,8 @@ async function fetchWithTimeout(url: string, ms: number): Promise<Response> {
   }
 }
 
-/** 从用户消息末尾提取 6 位股票代码 */
-function detectStockCodes(messages: { role: string; content: string }[]): string[] {
-  const lastUser = [...messages].reverse().find(m => m.role === "user");
-  if (!lastUser) return [];
-  const matches = lastUser.content.match(/\b\d{6}\b/g);
-  return matches ? [...new Set(matches)] : [];
-}
-
-/** 格式化个股信号面板 — 简洁结构化，方便 AI 填入 3 列表格 */
-function formatSignalPanel(data: any): string {
-  if (!data || data.error || !data.signals) return "";
-  const s = data.signals;
-  const rows: string[] = [];
-
-  // 价格
-  if (s.latest_price) {
-    rows.push(`最新价=${s.latest_price}（${s.latest_date ?? ""}）`);
-  }
-
-  // 市场状态
-  const adx = s.adx || {};
-  const regime = s.regime?.regime ?? "";
-  if (adx.value !== undefined) {
-    rows.push(`ADX=${adx.value} | ${adx.strength ?? ""} ${adx.direction ?? ""} ${regime ? `· ${regime}` : ""}`);
-  }
-
-  // 趋势结构
-  const trend = s.trend || {};
-  if (trend.position) {
-    let t = `${trend.position}`;
-    if (trend.ama) t += ` | AMA=${trend.ama}`;
-    if (trend.support && trend.resistance) t += ` | 支撑/阻力=${trend.support}/${trend.resistance}`;
-    rows.push(t);
-  }
-
-  // 共振度 + 五维
-  const conf = s.confluence || {};
-  if (conf.confluence) {
-    rows.push(`共振度 ${conf.confluence} ${conf.bias ?? ""}` +
-      (conf.confidence ? `（${conf.confidence}）` : ""));
-  }
-  const macd = s.macd || {};
-  if (macd.direction) rows.push(`MACD ${macd.direction} histogram=${macd.histogram ?? ""}`);
-  const rsi = s.rsi || {};
-  if (rsi.value !== undefined) rows.push(`RSI=${rsi.value} ${rsi.status ?? ""} ${rsi.direction ?? ""}`);
-  const stoch = s.stoch || {};
-  if (stoch.k !== undefined) rows.push(`Stoch K=${stoch.k} D=${stoch.d} ${stoch.direction ?? ""}`);
-  const vol = s.volume || {};
-  if (vol.ratio !== undefined) rows.push(`量能 ratio=${vol.ratio} ${vol.direction ?? ""}`);
-
-  // EWO
-  const ewo = s.ewo || {};
-  if (ewo.value !== undefined) {
-    rows.push(`EWO=${ewo.value > 0 ? "+" : ""}${ewo.value} ${ewo.direction ?? ""}${ewo.expanding ? "·扩张" : ""}`);
-  }
-
-  // PER
-  const per = s.per || {};
-  if (per.latest_gap_z !== undefined) {
-    rows.push(`PER gap_z=${per.latest_gap_z} ${per.state_desc ?? ""}`);
-  }
-
-  // AMPE
-  const ampe = s.ampe || {};
-  if (ampe.value !== undefined) {
-    rows.push(`AMPE=${ampe.value} ${ampe.state ?? ""}`);
-  }
-
-  // 决策树
-  const verdict = s.verdict || {};
-  if (verdict.action) {
-    rows.push(`决策=${verdict.action}${verdict.reason ? ` · ${verdict.reason}` : ""}`);
-  }
-
-  return rows.length > 0
-    ? `${data.name || data.code} 信号数据\n` + rows.map(r => `  - ${r}`).join("\n")
-    : "";
-}
-
 /** 构建市场上下文 */
-async function buildMarketContext(messages: { role: string; content: string }[]): Promise<string> {
-  const userCodes = detectStockCodes(messages);
-
+async function buildMarketContext(): Promise<string> {
   const results = await Promise.allSettled([
     // 1. CANSLIM + 板块
     (async () => {
@@ -258,48 +165,13 @@ async function buildMarketContext(messages: { role: string; content: string }[])
       return lines.join("\n");
     })(),
 
-    // 2. 市场信号总览
-    (async () => {
-      const res = await fetchWithTimeout(`${API}/api/signals/market`, 4000);
-      if (!res.ok) return "";
-      const data = await res.json();
-      const mkt = data.market || {};
-      const items: string[] = ["### 市场信号总览"];
-      if (mkt.sh_index) items.push(`- 上证: ${mkt.sh_index}`);
-      if (mkt.sz_index) items.push(`- 深成: ${mkt.sz_index}`);
-      if (mkt.adx !== undefined) items.push(`- ADX: ${mkt.adx}（${mkt.adx >= 25 ? "趋势明确" : "震荡"}）`);
-      if (mkt.regime) items.push(`- 市场状态: ${mkt.regime}`);
-      return items.join("\n");
-    })(),
-
-    // 3. GNN 热点传播
-    (async () => {
-      const res = await fetchWithTimeout(`${API}/api/pool/gnn-propagation`, 4000);
-      if (!res.ok) return "";
-      const data = await res.json();
-      if (!data.stocks?.length) return "";
-      const lines = ["### GNN 热点传播 Top 5"];
-      data.stocks.slice(0, 5).forEach((s: any) => {
-        lines.push(`- **${s.name}**(${s.code}) 传播分=${s.propagation_score?.toFixed(3) ?? "-"}`);
-      });
-      return lines.join("\n");
-    })(),
-
-    // 4. CANSLIM 市场状态
+    // 2. CANSLIM 市场状态
     (async () => {
       const res = await fetchWithTimeout(`${API}/api/canslim/status`, 3000);
       if (!res.ok) return "";
       const data = await res.json();
       return data.market_health ? `### 大势\n- 沪深300 vs 200日均线: ${data.market_health}` : "";
     })(),
-
-    // 5. 个股信号面板（用户提到的每只股票）
-    ...userCodes.map(code => (async () => {
-      const res = await fetchWithTimeout(`${API}/api/signals/panel?code=${code}`, 6000);
-      if (!res.ok) return "";
-      const data = await res.json();
-      return formatSignalPanel(data);
-    })()),
   ]);
 
   const parts = results
@@ -316,8 +188,8 @@ export async function POST(req: Request) {
       return Response.json({ error: "messages 不能为空" }, { status: 400 });
     }
 
-    // 获取本项目已有的市场数据（含个股信号面板）
-    const marketContext = await buildMarketContext(messages);
+    // 获取本项目已有的市场数据
+    const marketContext = await buildMarketContext();
 
     // 截断历史消息
     const truncatedMessages = truncateMessages(messages);

@@ -40,3 +40,31 @@ data/*.xlsx
 
 # Logs
 *.log
+
+# Dovish local tooling and installed dependencies
+.chrome-debug/
+.claude/
+.codex/
+.dsh-plugin-src/
+.tools/
+frontend/node_modules/
+frontend/.next/
+backend/.venv/
+
+# Python and test caches
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Runtime data and private credentials
+backend/data/cache/*
+!backend/data/cache/.gitkeep
+backend/data/private/
+**/eastmoney_cookies.txt
+*.tsbuildinfo
+
+# Personal material and recovery archives kept locally
+archive/
+personal/

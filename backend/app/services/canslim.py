@@ -11,7 +11,7 @@ CANSLIM 选股计算服务
           → K线形态分析（N维度，全部候选股）
           → M维度大势判断
           → 七维度逐只打分
-          → 排序返回 Top 20
+          → 排序返回 ≥5 分全部结果
 
 使用说明：
     result = canslim_screen()
@@ -87,17 +87,15 @@ def _update_progress(step: str, pct: int, message: str):
 
 
 # ─── 参数 ─────────────────────────────────
-TOP_N = 20
 MIN_MARKET_CAP = 50e8       # 50 亿（流通市值）
 MAX_MARKET_CAP = 500e8      # 500 亿
 RPS_WINDOW = 250
 RPS_THRESHOLD = 80
 NEAR_HIGH_THRESHOLD = 0.85
-TURNOVER_MIN = 0.02
-TURNOVER_MAX = 0.15
+I_MOMENTUM_THRESHOLD = 0.2    # I: 25日动量得分 ≥ 0.2 亮灯
 C_GROWTH_MIN = 25           # C: 扣非净利润同比 ≥ 25%
 ROE_MIN = 17                # A: ROE ≥ 17%
-AVG_GROWTH_MIN = 25         # A: 近5年平均净利润增速 ≥ 25%
+AVG_GROWTH_MIN = 20         # A: 近3年净利润复合增速 ≥ 20%
 
 # 并行参数
 MAX_WORKERS = 8             # tushare 并发线程数（避免触发限流）
@@ -560,8 +558,8 @@ def _fetch_financial_single(code: str, max_retries: int = 3) -> Tuple[str, dict]
                 continue
             logger.debug(f"fina_indicator 最终失败 {code}: {e}")
 
-    # ── A 维度：近5年净利润复合增速 ──
-    # 先看 CAGR 再看 ROE（文章顺序：3年增速优先）
+    # ── A 维度：近3年净利润复合增速 ──
+    # 3年CAGR
     for attempt in range(max_retries):
         try:
             ts.wait_for_rate_limit()
@@ -572,10 +570,10 @@ def _fetch_financial_single(code: str, max_retries: int = 3) -> Tuple[str, dict]
                     annual = df_inc.copy()
                 annual = annual.drop_duplicates(subset="end_date").sort_values("end_date")
                 vals = annual["n_income_attr_p"].dropna().values
-                # 取近3~5年年报算CAGR
+                # 取近3年年报算CAGR
                 if len(vals) >= 4:
                     latest = float(vals[-1])
-                    n_years = min(5, len(vals) - 1)
+                    n_years = 3
                     earliest = float(vals[-1 - n_years])
                     if earliest > 0 and latest > 0:
                         cagr = (latest / earliest) ** (1.0 / n_years) - 1
@@ -646,9 +644,8 @@ def _batch_fetch_financial(codes: List[str]) -> Dict[str, dict]:
 
 def _fetch_chart_single(code: str) -> Tuple[str, dict]:
     """
-    获取 250 日收盘价数组，计算 near_high_ratio。
-    简化版：只检查"接近52周新高"，去掉了杯柄和平台检测（A股少见）。
-    返回 (code, {near_high_ratio: float})。
+    获取 250 日收盘价数组，计算 near_high_ratio + 25日动量。
+    返回 (code, {near_high_ratio, gain_from_low, momentum...})。
     """
     ts = get_client()
     ts_code = _normalize_tscode(code)
@@ -661,7 +658,22 @@ def _fetch_chart_single(code: str) -> Tuple[str, dict]:
                        start_date=start.strftime("%Y%m%d"),
                        end_date=end.strftime("%Y%m%d"))
         if df is None or len(df) < RPS_WINDOW:
-            return code, {"near_high_ratio": 0, "gain_from_low": 0}
+            # 数据不够 250 天时，N 维度(接近新高)给 0，但动量(只需26天)还能算
+            near_high_ratio = 0
+            gain_from_low = 0
+            if df is not None and len(df) >= 25:
+                close = df['close'].values.astype(float)[::-1]
+                mom = _calc_25day_momentum(close)
+            else:
+                return code, {"near_high_ratio": 0, "gain_from_low": 0,
+                              "momentum_annualized": 0, "momentum_r2": 0, "momentum_score": 0}
+            return code, {
+                "near_high_ratio": near_high_ratio,
+                "gain_from_low": gain_from_low,
+                "momentum_annualized": mom["annualized"],
+                "momentum_r2": mom["r_squared"],
+                "momentum_score": mom["score"],
+            }
 
         # 翻转为正序（旧→新）
         close = df['close'].values.astype(float)[::-1]
@@ -671,9 +683,20 @@ def _fetch_chart_single(code: str) -> Tuple[str, dict]:
         current = float(close[-1])
         near_high_ratio = current / high_52w if high_52w > 0 else 0
         gain_from_low = (current - low_52w) / low_52w if low_52w > 0 else 0
-        return code, {"near_high_ratio": near_high_ratio, "gain_from_low": round(float(gain_from_low), 4)}
+
+        # 25日动量
+        mom = _calc_25day_momentum(close)
+
+        return code, {
+            "near_high_ratio": near_high_ratio,
+            "gain_from_low": round(float(gain_from_low), 4),
+            "momentum_annualized": mom["annualized"],
+            "momentum_r2": mom["r_squared"],
+            "momentum_score": mom["score"],
+        }
     except Exception:
-        return code, {"near_high_ratio": 0, "gain_from_low": 0}
+        return code, {"near_high_ratio": 0, "gain_from_low": 0,
+                      "momentum_annualized": 0, "momentum_r2": 0, "momentum_score": 0}
 
 
 def _batch_fetch_charts(codes: List[str]) -> Dict[str, dict]:
@@ -734,6 +757,14 @@ def _calc_sector_rankings(trade_date: str) -> Dict:
             df = tc.pro.daily(trade_date=dt)
             if df is not None and not df.empty:
                 daily_data[label] = df[["ts_code", "close"]].rename(columns={"close": f"close_{label}"})
+
+        # 如果今天还没数据（盘前/盘中），用最近交易日替代"now"
+        if "now" not in daily_data and len(trading_days) > 1:
+            prev_date = trading_days.iloc[1]["cal_date"]
+            tc.wait_for_rate_limit()
+            df_prev = tc.pro.daily(trade_date=prev_date)
+            if df_prev is not None and not df_prev.empty:
+                daily_data["now"] = df_prev[["ts_code", "close"]].rename(columns={"close": "close_now"})
 
         if len(daily_data) < 4:
             return {"rankings": {}, "top_sectors": []}
@@ -847,11 +878,60 @@ def _check_market_trend() -> dict:
 
 
 # ═══════════════════════════════════════════
-#  七维度打分
+#  25日动量（五福七星算法）
+# ═══════════════════════════════════════════
+
+def _calc_25day_momentum(close_prices):
+    """
+    25日动量（五福双翼算法，仅日线收盘价，不含盘中实时）
+    输入: close_prices (numpy array, 至少25个)
+    返回: {annualized, r_squared, score}
+    """
+    import math
+    if close_prices is None or len(close_prices) < 25:
+        return {"annualized": 0, "r_squared": 0, "score": 0}
+
+    recent = close_prices[-25:]
+    y = np.log(recent)
+    x = np.arange(25)
+    weights = np.linspace(1, 2, 25)
+    W = weights ** 2  # 五福：权重平方
+
+    # 手动加权最小二乘（WLS）
+    W_sum = np.sum(W)
+    x_bar = np.sum(W * x) / W_sum
+    y_bar = np.sum(W * y) / W_sum
+    dx = x - x_bar
+    dy = y - y_bar
+    variance_x = np.sum(W * dx ** 2)
+
+    if variance_x == 0:
+        return {"annualized": 0, "r_squared": 0, "score": 0}
+
+    slope = np.sum(W * dx * dy) / variance_x
+    intercept = y_bar - slope * x_bar
+    annualized = math.exp(slope * 250) - 1
+
+    # R²（五福：用 weights 不是 W）
+    y_pred = slope * x + intercept
+    ss_res = np.sum(weights * (y - y_pred) ** 2)
+    ss_tot = np.sum(weights * (y - np.mean(y)) ** 2)
+    r2 = 1 - ss_res / ss_tot if ss_tot != 0 else 0
+
+    return {
+        "annualized": round(float(annualized * 100), 2),
+        "r_squared": round(float(r2), 4),
+        "score": round(float(annualized * r2), 4),
+    }
+
+
+# ═══════════════════════════════════════════
+#  八维度打分
 # ═══════════════════════════════════════════
 
 def _calc_score(code, name, circ_mv, turnover, rps, market_ok, fin, chart,
-                industry: str = "", top_sectors: set = None) -> Tuple[int, dict]:
+                industry: str = "", top_sectors: set = None,
+                sector_rps: float = 50, sector_rank: int = 0, sector_count: int = 0) -> Tuple[int, dict]:
     """计算 8 维度得分（含 G 板块强度），返回 (score, details_dict)"""
     score = 0
     d = {}
@@ -870,7 +950,7 @@ def _calc_score(code, name, circ_mv, turnover, rps, market_ok, fin, chart,
     if c_pass:
         score += 1
 
-    # ── A: ROE ≥ 17% AND 近5年均增速 ≥ 25% ──
+    # ── A亮灯: ROE ≥ 17% AND 3年CAGR ≥ 20% ──
     roe = fin.get('roe')
     avg_growth = fin.get('avg_growth_5yr')
     a_pass = bool(roe is not None and roe >= ROE_MIN and
@@ -878,9 +958,9 @@ def _calc_score(code, name, circ_mv, turnover, rps, market_ok, fin, chart,
     d['A'] = {
         "pass": a_pass,
         "roe": f"{roe:.2f}%" if roe is not None else "暂无",
-        "avg_growth_5yr": f"{avg_growth:.2f}%" if avg_growth is not None else (fin.get('cagr_note') or "暂无"),
-        "desc": "ROE ≥ 17% 且 近5年平均净利润增速 ≥ 25%",
-        "threshold": f"ROE≥{ROE_MIN}%, 5年均增速≥{AVG_GROWTH_MIN}%",
+        "avg_growth_5yr": f"{avg_growth:.2f}%" if avg_growth is not None else "暂无",
+        "desc": "ROE ≥ 17% 且 近3年净利润复合增速 ≥ 20%",
+        "threshold": f"ROE≥{ROE_MIN}%, 3年CAGR≥{AVG_GROWTH_MIN}%",
         "detail_roe": roe,
         "detail_avg5": avg_growth,
     }
@@ -913,24 +993,34 @@ def _calc_score(code, name, circ_mv, turnover, rps, market_ok, fin, chart,
     if s_pass:
         score += 1
 
-    # ── L: RPS ≥ 80 ──
-    l_pass = bool(rps >= RPS_THRESHOLD)
+    # ── L: 板块内RPS前20%龙头 ──
+    l_pass = bool(sector_rps >= 80)  # 板块内前20%
     d['L'] = {
         "pass": l_pass,
-        "value": round(float(rps), 1),
-        "desc": "股价相对强度（全市场250日涨幅排名）",
-        "threshold": f"≥ {RPS_THRESHOLD}",
+        "value": round(float(sector_rps), 1),
+        "global_rps": round(float(rps), 1),
+        "desc": "板块内RPS前20%龙头（全量板块个股排名，前20%亮灯，前50%保留）",
+        "threshold": "板块内前20%",
+        "sector_rank": sector_rank,
+        "sector_count": sector_count,
+        "sector_name": industry,
     }
     if l_pass:
         score += 1
 
-    # ── I: 换手率 2%~15% ──
-    i_pass = bool(TURNOVER_MIN <= turnover <= TURNOVER_MAX)
+    # ── I: 25日动量（0～100区间亮灯，小0和大100都不亮） ──
+    momentum_score = chart.get('momentum_score', 0)
+    momentum_ann = chart.get('momentum_annualized', 0)
+    momentum_r2 = chart.get('momentum_r2', 0)
+    i_pass = bool(0 < momentum_score <= 100)
     d['I'] = {
         "pass": i_pass,
-        "value": f"{turnover * 100:.2f}%",
-        "desc": "换手率（机构关注度代理指标）",
-        "threshold": f"{TURNOVER_MIN * 100:.0f}% ~ {TURNOVER_MAX * 100:.0f}%",
+        "value": f"{momentum_score:.4f}",
+        "desc": "25日动量（年化×R²，五福算法）",
+        "threshold": "0 < 得分 ≤ 100",
+        "momentum_annualized": momentum_ann,
+        "momentum_r2": momentum_r2,
+        "momentum_score": momentum_score,
     }
     if i_pass:
         score += 1
@@ -990,7 +1080,7 @@ def _market_today_str() -> str:
 
 def canslim_screen(force_refresh: bool = False, date: str = None) -> dict:
     """
-    CANSLIM 全市场扫描，返回 Top 20 结果。
+    CANSLIM 全市场扫描，返回 ≥5 分全部结果。
 
     缓存策略（按日期，一天只算一次，感知交易时段）:
       - 交易时段(9:30-15:00) → 不触发扫描，显示最近缓存
@@ -1001,6 +1091,7 @@ def canslim_screen(force_refresh: bool = False, date: str = None) -> dict:
     today_str = _market_today_str()
     target_date = date or today_str
     cache_file = _cache_file_for(target_date)
+    logger.info(f"DEBUG1: target_date={target_date}, date={date}, force={force_refresh}, cache_file={cache_file}, exists={cache_file.exists()}")
 
     # ── 指定了非今天（市场今天）日期 → 读指定日期的缓存 ──
     if date and date != today_str:
@@ -1015,7 +1106,11 @@ def canslim_screen(force_refresh: bool = False, date: str = None) -> dict:
     if cache_file.exists() and not force_refresh:
         logger.info(f"CANSLIM 缓存命中（{target_date}），直接返回")
         with open(cache_file, "r", encoding="utf-8") as f:
-            return json.load(f)
+            cached = json.load(f)
+        # debug: log cache meta
+        dbg = cached.get("meta", {})
+        logger.info(f"DEBUG canslim_screen: path={cache_file}, exists={cache_file.exists()}, total_high_score={dbg.get('total_high_score')}, stocks={len(cached.get('stocks',[]))}, stocks_all={len(cached.get('stocks_all',[]))}")
+        return cached
 
     # ── 强制刷新 → 启动后台异步计算，立即返回状态 ──
     if force_refresh:
@@ -1145,40 +1240,72 @@ def _compute_canslim(date_str: str) -> dict:
         rps_map = {}
     _update_progress("rps", 35, f"RPS 完成，有效 {len(rps_map)} 只")
 
-    # ── RPS 过滤：去掉后 50%（不到中位数的不要） ──
-    before_rps_filter = len(df_candidates)
-    df_candidates = df_candidates[df_candidates['代码'].map(lambda c: rps_map.get(c, 0) >= 50)]
-    rps_filtered = before_rps_filter - len(df_candidates)
-    filter_stats["RPS≥50"] = len(df_candidates)
-    candidate_codes = df_candidates['代码'].tolist()  # 同步更新候选列表
-    logger.info(f"RPS<50 过滤: 去掉 {rps_filtered} 只，剩余 {len(df_candidates)} 只")
-    _update_progress("rps", 38, f"RPS<50过滤后 {len(df_candidates)} 只")
+    # ── 全市场行业映射 + 板块内RPS百分位（L维度用，基于全量个股） ──
+    full_industry_map = {}
+    try:
+        tc = get_client()
+        df_stock = tc.stock_basic()
+        if df_stock is not None and not df_stock.empty:
+            for _, row in df_stock.iterrows():
+                code = _strip_tscode(row["ts_code"])
+                ind = str(row.get("industry", ""))
+                if ind and ind != "nan" and ind != "":
+                    full_industry_map[code] = ind
+    except Exception as e:
+        logger.warning(f"全量行业映射获取失败: {e}")
+
+    # 构建板块→全量股票映射（基于全市场 rps_map）
+    sector_stocks = {}
+    for code in rps_map:
+        ind = full_industry_map.get(code)
+        if ind:
+            sector_stocks.setdefault(ind, []).append(code)
+
+    # 计算每只股票在板块内的RPS百分位（0~1，越小排名越靠前）
+    sector_rps_pct = {}
+    sector_rank_info = {}
+    for sector, codes in sector_stocks.items():
+        sorted_codes = sorted(codes, key=lambda c: rps_map.get(c, 0), reverse=True)
+        n = len(sorted_codes)
+        for rank, c in enumerate(sorted_codes):
+            pct = (rank + 1) / n
+            sector_rps_pct[c] = pct
+            sector_rank_info[c] = (rank + 1, n)
+    _update_progress("rps", 38, f"板块内RPS排名完成: {len(sector_stocks)}个板块")
+
+    # ═══════════════════════════════════════════
+    #  Step 3: G 板块前30过滤（IBD：先锁定强势板块，再找龙头）
+    # ═══════════════════════════════════════════
+    _update_progress("sectors", 37, "计算板块强度排名...")
+    sector_data = _calc_sector_rankings(date_str)
+    top_sectors = set(sector_data.get("top_sectors", []))      # 前6板块（G维度亮灯用）
+    top30_sectors = set(sector_data.get("top30_sectors", []))  # 前30板块（过滤用）
+    sector_before = len(df_candidates)
+    if top30_sectors and '行业' in df_candidates.columns:
+        df_candidates = df_candidates[df_candidates['行业'].isin(top30_sectors)]
+        candidate_codes = df_candidates['代码'].tolist()
+        total_pre = len(df_candidates)
+        filter_stats["板块前30"] = total_pre
+        logger.info(f"板块排名前30过滤: {sector_before}→{total_pre}只")
+    _update_progress("sectors", 40, f"板块前30过滤后 {len(df_candidates)} 只")
+
+    # ── L: 板块内RPS去后50%（基于全量个股排名，在财务门控前面） ──
+    before_l = len(df_candidates)
+    df_candidates = df_candidates[df_candidates['代码'].map(
+        lambda c: sector_rps_pct.get(c, 0) <= 0.5)]
+    removed_l = before_l - len(df_candidates)
+    candidate_codes = df_candidates['代码'].tolist()
+    total_pre = len(df_candidates)
+    filter_stats["L板块内前50%"] = total_pre
+    logger.info(f"L板块内去后50%: 去掉{removed_l}只，剩余{total_pre}只")
+    _update_progress("rps", 43, f"L去后50%后 {len(df_candidates)} 只")
     if len(df_candidates) == 0:
         return {"stocks": [], "meta": {"total": 0, "elapsed": round(time.time() - t0, 1)}}
 
     # ═══════════════════════════════════════════
-    #  Step 3: 确认财务候选（快速分预筛已移除，G过滤在后面统一做）
-    # ═══════════════════════════════════════════
-    pre_filtered = candidate_codes
-    _update_progress("filter", 40, f"候选 {len(pre_filtered)} 只需财务")
-
-    # ── G 维度：板块强度排名（在财务之前过滤，省API） ──
-    _update_progress("sectors", 42, "计算板块强度排名...")
-    sector_data = _calc_sector_rankings(date_str)
-    top_sectors = set(sector_data.get("top_sectors", []))
-    top30_sectors = set(sector_data.get("top30_sectors", []))
-    if top30_sectors and '行业' in df_candidates.columns:
-        sector_before = len(df_candidates)
-        df_candidates = df_candidates[df_candidates['行业'].isin(top30_sectors)]
-        candidate_codes = df_candidates['代码'].tolist()
-        pre_filtered = [c for c in pre_filtered if c in candidate_codes]
-        total_pre = len(df_candidates)
-        filter_stats["板块前30"] = total_pre
-        logger.info(f"板块排名前30过滤: {sector_before}→{total_pre}只, 财务候选: {len(pre_filtered)}只")
-
-    # ═══════════════════════════════════════════
     #  Step 4: 财务数据 + ROE/增速门控
     # ═══════════════════════════════════════════
+    pre_filtered = candidate_codes
     _update_progress("financial", 45, f"获取 {len(pre_filtered)} 只财务数据...")
     fin_cache_raw = _batch_fetch_financial(pre_filtered)
     _update_progress("financial", 60, f"财务完成，{len(fin_cache_raw)} 只")
@@ -1201,6 +1328,35 @@ def _compute_canslim(date_str: str) -> dict:
     filter_stats["财务门控后"] = total_pre
     logger.info(f"财务门控剔除: {len(removed_codes)}只")
 
+    # C/A 门控：C（扣非同比≥25%）或 A（ROE≥17%+3年CAGR≥20%）或 A宽松（ROE>10%+CAGR>10%）至少一个通过
+    ca_removed = set()
+    for code, fin in fin_cache.items():
+        eps = fin.get('np_cut_yoy')
+        roe = fin.get('roe')
+        avg_growth = fin.get('avg_growth_5yr')
+        c_pass = (eps is not None and eps >= C_GROWTH_MIN)
+        a_pass = (roe is not None and roe >= ROE_MIN and
+                  avg_growth is not None and avg_growth >= AVG_GROWTH_MIN)
+        a_loose = (eps is not None and eps > 15 and
+                   roe is not None and roe > 10 and
+                   avg_growth is not None and avg_growth > 10)
+        if not c_pass and not a_pass and not a_loose:
+            ca_removed.add(code)
+    # 同时剔除财务数据缺失的（不在 fin_cache 中，取数失败）
+    all_candidate_set = set(df_candidates['代码'].tolist())
+    fin_cached_set = set(fin_cache.keys())
+    missing_fin = all_candidate_set - fin_cached_set
+    if missing_fin:
+        ca_removed.update(missing_fin)
+        logger.info(f"财务数据缺失剔除: {len(missing_fin)}只")
+    if ca_removed:
+        fin_cache = {k: v for k, v in fin_cache.items() if k not in ca_removed}
+        df_candidates = df_candidates[~df_candidates['代码'].isin(ca_removed)]
+        total_pre = len(df_candidates)
+        candidate_codes = df_candidates['代码'].tolist()
+    filter_stats["C/A至少一并通过"] = total_pre
+    logger.info(f"C/A门控(C≥{C_GROWTH_MIN}%或A≥{ROE_MIN}%+3年CAGR≥{AVG_GROWTH_MIN}%或A宽松ROE>10%+CAGR>10%)剔除: {len(ca_removed)}只（含{len(missing_fin)}只无财务数据），剩余{total_pre}只")
+
     # ═══════════════════════════════════════════
     #  Step 5: K 线形态（由 RPS 内存缓存共享，不额外请求）
     # ═══════════════════════════════════════════
@@ -1209,7 +1365,22 @@ def _compute_canslim(date_str: str) -> dict:
     _update_progress("chart", 75, f"形态完成，{len(chart_cache)} 只")
 
     # ═══════════════════════════════════════════
-    #  Step 6: M 维度 + 全面打分
+    #  Step 6: 板块内RPS排名（L维度用，基于全量个股数据）
+    # ═══════════════════════════════════════════
+    _update_progress("sector_rps", 78, "计算板块内RPS排名...")
+    # 直接复用前面算好的 sector_rps_pct + sector_rank_info（全量数据）
+    sector_rps_map: dict[str, tuple] = {}
+    for code in candidate_codes:
+        pct = sector_rps_pct.get(code, 0.5)
+        rank, total = sector_rank_info.get(code, (0, 0))
+        sector_rps_map[code] = (
+            round((1 - pct) * 100, 1),  # 转成0~100分，越高越好
+            rank,
+            total
+        )
+
+    # ═══════════════════════════════════════════
+    #  Step 7: M 维度 + 全面打分
     # ═══════════════════════════════════════════
     _update_progress("market", 80, "判断市场大势...")
     market_trend = _check_market_trend()
@@ -1227,7 +1398,10 @@ def _compute_canslim(date_str: str) -> dict:
         chart = chart_cache.get(code, {})
         industry = row.get('行业', '')
         score_val, details = _calc_score(code, name, circ_mv, turnover, rps, market_ok, fin, chart,
-                                         industry=industry, top_sectors=top_sectors)
+                                         industry=industry, top_sectors=top_sectors,
+                                         sector_rps=sector_rps_map.get(code, (50, 0, 0))[0],
+                                         sector_rank=sector_rps_map.get(code, (50, 0, 0))[1],
+                                         sector_count=sector_rps_map.get(code, (50, 0, 0))[2])
         details['流通市值'] = f"{circ_mv / 1e8:.1f}亿"
         details['换手率'] = f"{turnover * 100:.2f}%"
         details['RPS'] = rps
@@ -1242,22 +1416,24 @@ def _compute_canslim(date_str: str) -> dict:
     scored.sort(key=lambda x: (-x['score'], -x['details'].get('RPS', 0)))
     elapsed = round(time.time() - t0, 1)
 
+    # 只保留 ≥5 分的结果（前端有分页，不再限制条数）
+    high_score_stocks = [s for s in scored if s["score"] >= 5]
+
     result = {
-        "stocks": scored[:TOP_N],
+        "stocks": high_score_stocks,
         "stocks_all": scored,
         "meta": {
             "total_screened": len([s for s in scored if s["score"] >= 3]),
-            "total_high_score": len([s for s in scored if s["score"] >= 4]),
-            "total_all": total_pre,
+            "total_high_score": len(high_score_stocks),
+            "total_all": total_raw,
             "total_rps_base": len(rps_map),
             "filter_stats": filter_stats,
             "elapsed": elapsed,
             "cached_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "top_n": TOP_N,
             "rps_window": f"IBD三窗口(250d×63%+125d×21%+50d×16%)",
             "data_source": "tushare",
             "market_cap_range": f"{FILTER_MIN_MARKET_CAP / 1e8:.0f}亿 ~ {FILTER_MAX_MARKET_CAP / 1e8:.0f}亿（筛选） S: {MIN_MARKET_CAP / 1e8:.0f}亿 ~ {MAX_MARKET_CAP / 1e8:.0f}亿（亮灯）",
-            "turnover_range": f"{TURNOVER_MIN * 100:.0f}% ~ {TURNOVER_MAX * 100:.0f}%",
+            "momentum_threshold": f"I: 动量≥{I_MOMENTUM_THRESHOLD}",
             "market_ok": market_trend["ok"],
             "market_state": market_trend["state"],
             "market_count": market_trend["count"],
@@ -1281,7 +1457,7 @@ def _compute_canslim(date_str: str) -> dict:
     from app.cache import cleanup_expired
     cleanup_expired(ttl_overrides={"canslim_": 86400 * 3})
 
-    logger.info(f"CANSLIM 完成: {len(scored)}只通过, Top20返回, 耗时{elapsed}s")
+    logger.info(f"CANSLIM 完成: {len(high_score_stocks)}只通过(≥5分), 耗时{elapsed}s")
     _update_progress("done", 100, f"扫描完成！{len(scored)}只通过筛选，耗时{elapsed}秒")
     return result
 

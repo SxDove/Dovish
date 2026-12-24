@@ -1,69 +1,20 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useState, useMemo } from "react";
+import { getApiUrl } from "@/lib/get-api-url";
+const API = getApiUrl();
 
-const API = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
-const CACHE_KEY = "leaders_hot_stocks";
-const CACHE_TTL = 120_000; // 2 分钟
-
-/* ─── 前端缓存工具 ─────────────────────────── */
-function cacheGet<T>(key: string): T | null {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    const { data, ts } = JSON.parse(raw);
-    if (Date.now() - ts > CACHE_TTL) {
-      localStorage.removeItem(key);
-      return null;
-    }
-    return data as T;
-  } catch {
-    return null;
-  }
-}
-function cacheSet<T>(key: string, data: T) {
-  try {
-    localStorage.setItem(key, JSON.stringify({ data, ts: Date.now() }));
-  } catch { /* localStorage 满则静默忽略 */ }
-}
-
-interface LeaderStock {
-  rank: number; code: string; name: string;
-  price?: number; change_pct: number; tags?: string[];
+interface ScreenResult {
+  rows?: Record<string, string>[];
+  row_count?: number;
+  error?: string;
 }
 
 export default function LeadersPage() {
-  const [stocks, setStocks] = useState<LeaderStock[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
   // 智能选股
   const [query, setQuery] = useState("");
-  const [screenResult, setScreenResult] = useState<any>(null);
+  const [screenResult, setScreenResult] = useState<ScreenResult | null>(null);
   const [screenLoading, setScreenLoading] = useState(false);
-
-  const fetchHot = useCallback(async (force = false) => {
-    if (!force) {
-      const cached = cacheGet<LeaderStock[]>(CACHE_KEY);
-      if (cached) { setStocks(cached); setLoading(false); return; }
-    }
-    setLoading(true);
-    setError("");
-    try {
-      const res = await fetch(`${API}/api/pool/hot`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const list = data.stocks || [];
-      setStocks(list);
-      cacheSet(CACHE_KEY, list);
-    } catch (e: any) {
-      setError(e.message || "加载失败");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { fetchHot(); }, [fetchHot]);
 
   async function handleScreen() {
     if (!query.trim()) return;
@@ -79,7 +30,7 @@ export default function LeadersPage() {
       const data = await res.json();
       setScreenResult(data);
     } catch (e: any) {
-      setScreenResult([{ error: e.message }]);
+      setScreenResult({ error: e.message });
     } finally {
       setScreenLoading(false);
     }
@@ -121,124 +72,19 @@ export default function LeadersPage() {
     return keys.filter(k => wanted.some(w => k.includes(w))).slice(0, 8);
   }, [screenResult]);
 
-  /* ─── 渲染 ─────────────────────────────────── */
-  if (loading && stocks.length === 0) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-center">
-          <div className="animate-spin text-3xl mb-2">⚙️</div>
-          <p className="text-sm text-accent-light">加载中...</p>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold">🔥 龙头股</h1>
+        <h1 className="text-xl font-bold">🔍 智能选股</h1>
         <p className="text-sm text-accent-light mt-1">
-          热门题材人气排行 · 支持条件筛选
+          输入自然语言条件快速筛选 A 股
         </p>
-      </div>
-
-      {/* ─── 综合榜单 ─── */}
-      <div className="rounded-xl border border-border bg-surface overflow-hidden">
-        <div className="p-3 border-b border-border flex items-center justify-between">
-          <h2 className="text-sm font-semibold">🏆 热门龙头综合榜</h2>
-          <button
-            onClick={() => fetchHot(true)}
-            disabled={loading}
-            className="text-xs text-accent-light hover:text-foreground disabled:opacity-40"
-          >
-            {loading ? "加载中…" : "🔄 刷新"}
-          </button>
-        </div>
-
-        {error ? (
-          <div className="text-center py-10 text-sm text-rose-500">
-            ❌ {error}
-            <button onClick={() => fetchHot(true)} className="ml-2 underline">
-              重试
-            </button>
-          </div>
-        ) : stocks.length === 0 ? (
-          <div className="text-center py-10 text-sm text-accent-light">
-            暂无数据
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b border-border text-accent-light">
-                  <th className="text-left py-2.5 px-3 w-8">#</th>
-                  <th className="text-left py-2.5 px-3">名称</th>
-                  <th className="text-left py-2.5 px-3">代码</th>
-                  <th className="text-right py-2.5 px-3">最新价</th>
-                  <th className="text-right py-2.5 px-3">涨跌幅</th>
-                  <th className="text-left py-2.5 px-3">所属题材</th>
-                </tr>
-              </thead>
-              <tbody>
-                {stocks.map(s => (
-                  <tr
-                    key={s.rank}
-                    className="border-b border-border/50 last:border-0 hover:bg-surface-hover transition-colors"
-                  >
-                    <td className="py-2.5 px-3 text-accent-light font-mono text-[11px]">
-                      {s.rank}
-                    </td>
-                    <td className="py-2.5 px-3 font-medium">{s.name}</td>
-                    <td className="py-2.5 px-3 text-accent-light font-mono text-[11px]">
-                      {s.code}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono">
-                      {s.price?.toFixed(2) ?? "-"}
-                    </td>
-                    <td
-                      className={`py-2.5 px-3 text-right font-semibold font-mono ${
-                        s.change_pct >= 0 ? "text-rose-500" : "text-emerald-500"
-                      }`}
-                    >
-                      {s.change_pct >= 0 ? "+" : ""}
-                      {s.change_pct.toFixed(2)}%
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <div className="flex flex-wrap gap-1">
-                        {(s.tags || []).slice(0, 4).map(t => (
-                          <span
-                            key={t}
-                            className="inline-block text-[10px] px-1.5 py-0.5 rounded bg-border/40 text-accent-light leading-normal"
-                          >
-                            {t}
-                          </span>
-                        ))}
-                        {(s.tags || []).length > 4 && (
-                          <span className="text-[10px] text-accent-light/50">
-                            +{s.tags!.length - 4}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {/* 统计脚注 */}
-        <div className="px-3 py-2 border-t border-border text-[10px] text-accent-light/50 flex justify-between">
-          <span>共 {stocks.length} 只热门股</span>
-          <span>数据 2 分钟内缓存 · 点击刷新获取最新</span>
-        </div>
       </div>
 
       {/* ─── 智能筛选器 ─── */}
       <div className="rounded-xl border border-border bg-surface p-4">
-        <h2 className="text-sm font-semibold mb-1">🔍 智能选股</h2>
         <p className="text-xs text-accent-light mb-3">
-          输入自然语言条件快速筛选 A 股，例如：
+          例如：
           <span className="inline-block mt-0.5 space-x-2">
             <code className="px-1.5 py-0.5 rounded bg-border/40 text-[11px]">半导体龙头</code>
             <code className="px-1.5 py-0.5 rounded bg-border/40 text-[11px]">股价大于100</code>
@@ -283,7 +129,7 @@ export default function LeadersPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {(screenResult.rows || screenResult).slice(0, 10).map((row: any, i: number) => (
+                    {(screenResult.rows || []).slice(0, 10).map((row: any, i: number) => (
                       <tr key={i} className="border-b border-border/50 hover:bg-surface-hover/50">
                         {screenerColumns.map(col => (
                           <td key={col} className="py-2 pr-2 whitespace-nowrap max-w-[200px] truncate" title={row[col]}>

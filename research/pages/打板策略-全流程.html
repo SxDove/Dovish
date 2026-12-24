@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>打板策略-PT-邮件版 · 全流程解析</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --card: #151c28;
+    --card2: #1a2233;
+    --line: #2a3446;
+    --text: #e6e9ef;
+    --dim: #9aa4b2;
+    --red: #f23645;      /* A股红=涨 */
+    --green: #0ecb81;    /* A股绿=跌 */
+    --blue: #4f8ef7;
+    --gold: #f0b90b;
+    --purple: #b57bff;
+    --cyan: #2dd4bf;
+    --radius: 12px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+    line-height: 1.7;
+    padding-bottom: 80px;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+
+  /* ===== 头部 ===== */
+  header {
+    padding: 56px 0 32px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 40px;
+    background: linear-gradient(180deg, rgba(79,142,247,.06), transparent);
+  }
+  header .wrap { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+  h1 { font-size: 30px; font-weight: 800; letter-spacing: 1px; }
+  h1 .tag {
+    font-size: 13px; color: #0d1117; background: var(--gold);
+    padding: 3px 10px; border-radius: 20px; vertical-align: middle; margin-left: 10px;
+    font-weight: 700;
+  }
+  .sub { color: var(--dim); margin-top: 10px; font-size: 14px; }
+  .meta { font-size: 12px; color: var(--dim); text-align: right; }
+
+  /* ===== 通用 ===== */
+  section { margin-bottom: 56px; }
+  h2 {
+    font-size: 22px; margin-bottom: 20px; padding-left: 14px;
+    border-left: 4px solid var(--blue); display: flex; align-items: center; gap: 10px;
+  }
+  h2 .time { color: var(--gold); font-size: 15px; font-family: Consolas, monospace; }
+  h3 { font-size: 16px; margin: 22px 0 10px; color: var(--cyan); }
+  .desc { color: var(--dim); font-size: 14px; margin-bottom: 16px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px 20px; margin-bottom: 14px;
+  }
+  .grid { display: grid; gap: 14px; }
+  .g2 { grid-template-columns: repeat(2, 1fr); }
+  .g3 { grid-template-columns: repeat(3, 1fr); }
+  .g4 { grid-template-columns: repeat(4, 1fr); }
+  @media (max-width: 900px) { .g2, .g3, .g4 { grid-template-columns: 1fr; } }
+
+  /* ===== 时间线 ===== */
+  .timeline { position: relative; padding-left: 28px; }
+  .timeline::before {
+    content: ''; position: absolute; left: 8px; top: 8px; bottom: 8px;
+    width: 2px; background: linear-gradient(180deg, var(--blue), var(--purple), var(--red));
+    border-radius: 2px;
+  }
+  .tl-item { position: relative; margin-bottom: 20px; }
+  .tl-item::before {
+    content: ''; position: absolute; left: -26px; top: 8px; width: 12px; height: 12px;
+    border-radius: 50%; background: var(--bg); border: 3px solid var(--blue);
+  }
+  .tl-item.live::before { border-color: var(--red); }
+  .tl-item.mail::before { border-color: var(--gold); }
+  .tl-time {
+    font-family: Consolas, monospace; font-weight: 700; color: var(--gold);
+    font-size: 15px; display: inline-block; min-width: 110px;
+  }
+  .tl-title { font-weight: 700; font-size: 15px; }
+  .tl-body { color: var(--dim); font-size: 13.5px; margin-top: 4px; }
+  .tl-body b { color: var(--text); }
+
+  /* ===== 过滤漏斗 ===== */
+  .funnel { display: flex; flex-direction: column; gap: 8px; }
+  .funnel-row {
+    display: flex; align-items: center; gap: 14px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 16px;
+  }
+  .funnel-num {
+    min-width: 64px; text-align: right; font-family: Consolas, monospace;
+    font-weight: 800; font-size: 17px; color: var(--gold);
+  }
+  .funnel-name { min-width: 130px; font-weight: 700; font-size: 14px; }
+  .funnel-detail { color: var(--dim); font-size: 12.5px; }
+  .funnel-arrow { color: var(--dim); text-align: center; font-size: 13px; padding: 0 6px; }
+
+  /* ===== 标签 ===== */
+  .pill {
+    display: inline-block; font-size: 12px; padding: 2px 9px; border-radius: 20px;
+    margin: 2px 3px 2px 0; border: 1px solid var(--line);
+  }
+  .pill.red { color: var(--red); border-color: rgba(242,54,69,.4); }
+  .pill.green { color: var(--green); border-color: rgba(14,203,129,.4); }
+  .pill.blue { color: var(--blue); border-color: rgba(79,142,247,.4); }
+  .pill.gold { color: var(--gold); border-color: rgba(240,185,11,.4); }
+  .pill.purple { color: var(--purple); border-color: rgba(181,123,255,.4); }
+
+  /* ===== 评分条 ===== */
+  .scorebar { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .scorebar .label { min-width: 92px; font-size: 13px; font-weight: 700; }
+  .scorebar .bar {
+    flex: 1; height: 14px; background: #0b0f16; border-radius: 7px; overflow: hidden;
+    border: 1px solid var(--line);
+  }
+  .scorebar .fill { height: 100%; border-radius: 6px; }
+  .scorebar .val { min-width: 58px; font-family: Consolas, monospace; font-size: 12.5px; color: var(--dim); }
+
+  /* ===== 表格 ===== */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 9px 12px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { background: var(--card2); color: var(--cyan); font-weight: 700; white-space: nowrap; }
+  td { background: var(--card); }
+  tr td:first-child { font-weight: 700; white-space: nowrap; }
+  .tbl-scroll { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--line); }
+
+  /* ===== 流程链 ===== */
+  .chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0; }
+  .chain .node {
+    background: var(--card2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 5px 11px; font-size: 12.5px;
+  }
+  .chain .node.hot { border-color: var(--red); color: var(--red); font-weight: 700; }
+  .chain .arrow { color: var(--dim); font-size: 13px; }
+
+  .foot { text-align: center; color: var(--dim); font-size: 12px; margin-top: 60px; border-top: 1px solid var(--line); padding-top: 24px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div>
+      <h1>打板策略-PT-邮件版 全流程解析<span class="tag">模拟仓观察版</span></h1>
+      <div class="sub">四模式量化打板（首板 / 一进二 / 弱转强 / 主动弱转强）· 全天时间线 · 过滤链 · 评分体系 · 风控卖出</div>
+    </div>
+    <div class="meta">基于 打板策略-PT-邮件版.py（7642 行）<br>评分体系：320 分制（五维 220 + 增强 100 + 无量 −15）</div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ==================== 一、总览时间线 ==================== -->
+<section>
+  <h2>一、全天时间线 <span class="time">09:15 → 14:55</span></h2>
+  <div class="desc">一天只做两件大事：<b>09:26 选股（全市场一次扫描，产出当天 4 个池子）</b>和<b>盘中每分钟监控（只对池内 40~70 只）</b>。其余时间点是卖出纪律与邮件节点。</div>
+
+  <div class="timeline">
+    <div class="tl-item">
+      <span class="tl-time">09:15 前</span>
+      <span class="tl-title">盘前准备 · 预置竞价采集池</span>
+      <div class="tl-body">用<b>昨日及历史数据</b>构建 watch_pool（详见下一章）：昨日涨停 ∪ 昨日炸板 ∪ 近10日涨停过 ∪ 昨日涨幅2~9%且量比&gt;1.5，实测去重后 <b>1142 只</b>（上限 1200）。同时清空昨日竞价缓存防串日。</div>
+    </div>
+    <div class="tl-item live">
+      <span class="tl-time">09:15-09:25</span>
+      <span class="tl-title">竞价多时间点采集（实盘，每10秒）</span>
+      <div class="tl-body"><b>get_snapshot</b> 分批批量快照 watch_pool（每批200只×6批）→ 缓存每只股票的价格/量序列 → 09:28 寒菱因子用<b>真实序列算价格稳定性 std</b>（漏网的股票降级单点）。</div>
+    </div>
+    <div class="tl-item">
+      <span class="tl-time">09:26</span>
+      <span class="tl-title">全市场选股（唯一一次全市场扫描）</span>
+      <div class="tl-body">5000+ 只 → 六层过滤 → 约 3000 只 → 概念池构建 → 四模式各自筛出监控池（合计约 40~70 只）→ 情绪周期判定 → 模式优先级。</div>
+    </div>
+    <div class="tl-item">
+      <span class="tl-time">09:27</span>
+      <span class="tl-title">开盘分类（卖出计划）</span>
+      <div class="tl-body">对每只持仓按<b>开盘涨幅</b>分四类：高开/平开/低开/极端低开，各带止损位与退出时间；极端低开立即模拟卖出；竞价涨停标记持有。</div>
+    </div>
+    <div class="tl-item mail">
+      <span class="tl-time">09:28</span>
+      <span class="tl-title">买入初始化 + 竞价预计算 + 📧 盘前汇总邮件</span>
+      <div class="tl-body">对监控池逐只算<b>竞价评分（90分制）</b>缓存；按优先级启动四模式监控池；发送盘前邮件（持仓+卖出计划 / 选股+竞价候选 / 已触发卖出）。</div>
+    </div>
+    <div class="tl-item live">
+      <span class="tl-time">09:30-14:30</span>
+      <span class="tl-title">盘中监控（每分钟）</span>
+      <div class="tl-body"><b>买入信号</b>：四模式各自触发通道（320分评分 + 委比通道 + 涨幅兜底 + ZRZQ突破）。<b>卖出监控</b>：-7%硬止损(无量保护) / 炸板封单<1000手 / 涨停开板恢复 / 概念炸板风控 / <b>动态止盈</b>(分级回落+ATR，09:45起)。</div>
+    </div>
+    <div class="tl-item">
+      <span class="tl-time">10:30</span>
+      <span class="tl-title">半仓止盈</span>
+      <div class="tl-body">昨日持仓中<b>未涨停</b>的卖出可卖部分的一半；已封板保护持有（首板博次日溢价、一进二/弱转强博连板）。</div>
+    </div>
+    <div class="tl-item">
+      <span class="tl-time">14:25</span>
+      <span class="tl-title">弱转强禁开仓</span>
+      <div class="tl-body">14:25 后弱转强五维通道不再新开仓（保留 14:00-14:24 窗口）。</div>
+    </div>
+    <div class="tl-item">
+      <span class="tl-time">14:30</span>
+      <span class="tl-title">尾盘清仓（主卖出）</span>
+      <div class="tl-body">未封板（&lt;涨停价×0.995）持仓<b>全部卖出</b>；已封板持有过夜。T+1 隔离：当日买入不卖。</div>
+    </div>
+    <div class="tl-item mail">
+      <span class="tl-time">14:55</span>
+      <span class="tl-title">持仓价格更新 + 📧 盘尾汇总邮件 + 日终重置</span>
+      <div class="tl-body">模拟持仓按收盘价更新 → 发送盘尾邮件（完整四大块：持仓/选股/买入/卖出）→ 归档当日记录、清空临时状态、T+1 次日恢复可卖。</div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 二、竞价采集池 ==================== -->
+<section>
+  <h2>二、竞价采集池：09:15-09:25 在采什么 <span class="time">实盘专用 · 回测自动跳过</span></h2>
+
+  <div class="card">
+    <h3 style="margin-top:0">① 为什么需要盘前预置（PT 平台的死锁）</h3>
+    <div class="tl-body">
+      寒菱因子的"<b>价格稳定性 std</b>"需要 09:15-09:25 的<b>多时间点价格序列</b>，但：
+      <span class="chain" style="margin:8px 0">
+        <span class="node">PT 无历史竞价序列 API</span><span class="arrow">→</span>
+        <span class="node">只能 09:15-09:25 自己轮询采集</span><span class="arrow">→</span>
+        <span class="node hot">采集对象必须在 09:25 前定死</span><span class="arrow">→</span>
+        <span class="node">但正式股池 09:26 才选出</span><span class="arrow">→</span>
+        <span class="node hot">死锁：窗口先于选股结束</span>
+      </span>
+      <b>解法</b>：正式股池的入选依据全部来自昨日数据（昨日涨停/炸板/涨幅/平台整理）→ <b>09:15 前就能用昨日数据预置"超级候选池"</b>，先采起来，09:26 选股后再对号入座。
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">② watch_pool 构建公式（只用昨日数据，一次批量调用）</h3>
+    <div class="funnel" style="gap:5px">
+      <div class="funnel-row">
+        <div class="funnel-num">104</div>
+        <div class="funnel-name" style="color:var(--red)">昨日涨停</div>
+        <div class="funnel-detail">close ≥ 涨停价×0.998 → 覆盖一进二候选</div>
+      </div>
+      <div class="funnel-row">
+        <div class="funnel-num">147</div>
+        <div class="funnel-name" style="color:var(--green)">昨日炸板</div>
+        <div class="funnel-detail">high ≥ 涨停价×0.998 且 close 未封 → 覆盖弱转强候选</div>
+      </div>
+      <div class="funnel-row">
+        <div class="funnel-num">626</div>
+        <div class="funnel-name" style="color:var(--blue)">近10日涨停过</div>
+        <div class="funnel-detail">近10个交易日任意一天封板 → 覆盖 ZRZQ/连板/二板候选</div>
+      </div>
+      <div class="funnel-row">
+        <div class="funnel-num">493</div>
+        <div class="funnel-name" style="color:var(--purple)">昨日涨幅2~9% 且 量比&gt;1.5</div>
+        <div class="funnel-detail">首板候选近似（13道过滤的前两道）→ 覆盖首板池</div>
+      </div>
+      <div class="funnel-row" style="border-color:rgba(240,185,11,.5)">
+        <div class="funnel-num" style="color:var(--gold)">1142</div>
+        <div class="funnel-name" style="color:var(--gold)">去重并集 = watch_pool</div>
+        <div class="funnel-detail">上限 1200（Tushare 实测 2026-07-31 数据）。优先级：涨停 &gt; 炸板 &gt; 近10日 &gt; 涨幅；ST/科创/创业已在六层过滤中剔除</div>
+      </div>
+    </div>
+    <div class="desc" style="margin-top:8px">
+      <span class="pill gold">实测发现</span> 涨幅层若不加量比过滤会高达 2530 只（几乎等于全场上涨股，预置池失去意义）→ 必须与首板 13 道过滤对齐加 <b>量比&gt;1.5</b>。
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">③ 采集与消费链路</h3>
+    <div class="chain">
+      <span class="node hot">09:15-09:25</span><span class="arrow">→</span>
+      <span class="node">每10秒 get_snapshot 分批（200只/批×6批）</span><span class="arrow">→</span>
+      <span class="node">g.auction_cache[code] = 60个时间点 (time, price, vol)</span><span class="arrow">→</span>
+      <span class="node hot">09:28 竞价评分</span><span class="arrow">→</span>
+      <span class="node">get_call_auction 第一优先级读缓存</span><span class="arrow">→</span>
+      <span class="node">寒菱 std = 1 − 价格标准差/均价（真实值）</span>
+    </div>
+    <div class="desc" style="margin:10px 0 0">
+      <b>漏网降级</b>：今日竞价才突然异动的股票（昨天无迹可循，不在预置池内）→ 自动落到 get_trend_data 单点 → std 中性 3 分。<br>
+      <b>回测隔离</b>：`_is_trade_env()=False` 时构建函数直接跳过，回测竞价数据走 get_trend_data / 日线近似，不受影响。<br>
+      <b>防串日</b>：盘前建池时清空昨日 auction_cache；日终 daily_reset 再清一遍。<br>
+      <b>触发</b>：before_trading_start 主路径 + 主调度 09:15/09:16 兜底（防止盘前回调未执行）。
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 三、09:26 选股 ==================== -->
+<section>
+  <h2>三、09:26 选股：从 5000 只到 4 个池子 <span class="time">全天唯一全市场扫描</span></h2>
+  <div class="desc">流水线四步：<b>① 公共过滤</b>（全市场→基础池）→ <b>② 概念池</b>（题材层）→ <b>③ 四模式选股</b>（基础池→4个监控池）→ <b>④ 情绪定优先级</b>。<b>⑤ 全池总览</b> 在节末。</div>
+
+  <h3>① 六层通用过滤（全市场管道）</h3>
+  <div class="funnel">
+    <div class="funnel-row">
+      <div class="funnel-num">5000+</div>
+      <div class="funnel-name">全市场 A 股</div>
+      <div class="funnel-detail">get_Ashares 一次批量取全市场列表</div>
+    </div>
+    <div class="funnel-arrow">▼</div>
+    <div class="funnel-row">
+      <div class="funnel-num">~3000</div>
+      <div class="funnel-name">过滤后股票池</div>
+      <div class="funnel-detail">
+        <span class="pill red">① 北交所/科创板剔除</span> 4/8/68开头（涨跌幅30%/20%不符合打板体系）
+        <span class="pill blue">② 无效代码剔除</span> 深市005基金、非6位代码
+        <span class="pill blue">③ 次新股剔除</span> 上市&lt;50天（筹码不稳定）
+        <span class="pill blue">④ ST剔除</span> get_stock_status 批量（5%涨跌幅失真）
+        <span class="pill blue">⑤ 停牌剔除</span> 当日 volume==0
+        <span class="pill blue">⑥ 名称兜底</span> 名称含 ST/※ST/退 剔除（get_stock_info 一次批量）
+      </div>
+    </div>
+  </div>
+
+  <h3>② 概念池构建（题材层，服务一进二 / 首板）</h3>
+  <div class="card">
+    <div class="chain">
+      <span class="node">昨日涨停股</span><span class="arrow">→</span>
+      <span class="node">概念热度 top4</span><span class="arrow">＋</span>
+      <span class="node hot">今日竞价涨停股（全市场口径）</span><span class="arrow">→</span>
+      <span class="node">概念热度 top4</span><span class="arrow">＝</span>
+      <span class="node hot">核心概念池</span>
+      <span class="arrow">＋</span><span class="node">实时涨幅≥5%补充（数据不完整时降级）</span><span class="arrow">＝</span>
+      <span class="node">扩展概念池</span>
+    </div>
+  </div>
+
+  <div class="desc" style="font-weight:700;margin-top:12px">▸ 三层输入（谁是谁）</div>
+  <div class="grid g3">
+    <div class="card">
+      <div class="tl-title" style="color:var(--blue)">输入1 · 昨日涨停股（稳定）</div>
+      <div class="tl-body" style="margin-top:8px">
+        <span class="pill blue">来源</span> get_hl_stock：昨日 close ≥ 昨日涨停价×0.998（批量）<br>
+        <span class="pill blue">语义</span> 隔夜资金在哪些板块（昨日题材的稳定度量）<br>
+        <span class="pill blue">无时效问题</span> 昨日数据已定型，永远可用 → <b>基础层</b>
+      </div>
+    </div>
+    <div class="card">
+      <div class="tl-title" style="color:var(--accent)">输入2 · 今日竞价涨停股（时效）</div>
+      <div class="tl-body" style="margin-top:8px">
+        <span class="pill red">来源</span> 竞价价 ≥ 涨停价×0.998<br>
+        实盘 → get_snapshot 批量（last_px / up_px）<br>
+        回测 → get_call_auction（trend_data 竞价价）<br>
+        <span class="pill red">语义</span> 今日开盘资金抢筹的题材（最强时效）<br>
+        <span class="pill gold">完整性校验</span> &lt; 3 只 → 数据不完整 → 降级走输入3
+      </div>
+    </div>
+    <div class="card">
+      <div class="tl-title" style="color:var(--green)">输入3 · 实时涨幅≥5%股（降级）</div>
+      <div class="tl-body" style="margin-top:8px">
+        <span class="pill green">触发条件</span> 仅当输入2 数据不完整（&lt;3只）才启用<br>
+        <span class="pill green">来源</span> 候选池前 500 只，现价 ≥ 昨收×1.05（preclose 基准）<br>
+        <span class="pill green">语义</span> 盘面涨幅近似"今日强题材"（弱近似）<br>
+        <span class="pill blue">只补扩展</span> 进扩展池，不进核心池
+      </div>
+    </div>
+  </div>
+
+  <div class="desc" style="font-weight:700;margin-top:12px">▸ 概念热度统计（get_concept_stats_weighted，三层共用同一套）</div>
+  <div class="card">
+    <div class="tl-body">
+      <span class="pill blue">第1步</span> 输入股票列表 → 每只取所属概念（get_stock_blocks，8线程并行预热，80只≈5秒）<br>
+      <span class="pill blue">第2步</span> 剔除通用概念（转融券标的 / 融资融券 / 深股通 / 沪股通 / 国企改革）<br>
+      <span class="pill blue">第3步</span> 每个概念统计两个指标：<b>count</b>（覆盖的股票数）+ <b>volume</b>（竞价层 = 竞价量×涨停价 = 隔夜资金额；昨日/实时层 = 0）<br>
+      <span class="pill gold">第4步</span> 双维度<b>排名分</b>：按 count 排名 第1→1.0 / 第2→0.8 / 第3→0.7 / 第4→0.6 / 第5→0.5 / 其余→0.4；volume 同样映射<br>
+      <span class="pill gold">第5步</span> <b>total = count分×0.5 + volume分×0.5</b>（总量为 0 时只用 count 分）→ 排序取前 <b>4</b> 名
+    </div>
+  </div>
+
+  <div class="desc" style="font-weight:700;margin-top:12px">▸ 分层输出（谁用哪个池）</div>
+  <div class="card">
+    <div class="tl-body">
+      <span class="pill red">核心池</span> 昨日概念 ∪ 竞价概念 → <b>一进二专用</b>（严格，只做最强题材）<br>
+      <span class="pill blue">扩展池</span> 核心池 ∪ 实时补充概念 → <b>首板 / ZRZQ 用</b>（宽松，容错）<br>
+      <span class="pill gold">实盘示例（08-05 日志）</span> 昨日:['TMT','政府控股','芯片概念','5G概念'] ｜ 竞价:[]（0只，数据不完整）｜ 实时:['人工智能','华为鸿蒙','股权转让','电子烟']<br>
+      <span class="pill blue">结果</span> 核心(4个) = 昨日4个 ｜ 扩展(8个) = 核心 + 实时4个 → 一进二只在 TMT/政府控股/芯片/5G 里选，首板还能用 人工智能/鸿蒙 等
+    </div>
+  </div>
+
+  <h3>③ 四模式选股（基础池 → 4 个监控池，每池独立互不干扰）</h3>
+  <div class="tbl-scroll">
+    <table>
+      <tr><th>模式</th><th>输入源</th><th>核心过滤</th><th>排序依据</th><th>池大小</th><th>概念依赖</th></tr>
+      <tr><td><b class="hl">一进二</b></td><td>昨日涨停股</td><td>核心概念过滤（只做最强题材）</td><td>封板质量 97 分评分</td><td>20 只</td><td><b>核心池（必须）</b></td></tr>
+      <tr><td><b class="hl">弱转强</b></td><td>昨日炸板股</td><td>无量诱多剔除 → 5日换手最低30 → 形态/量能/市值/竞价</td><td>5日换手升序</td><td>≤30 只</td><td>无</td></tr>
+      <tr><td><b class="hl">首板</b></td><td>昨日涨 2-9% 未涨停</td><td>13 道技术过滤（技术面 + 基本面）</td><td>昨日攻击质量</td><td>topN：默认 5 / 情绪×2=10 / 冰点保底 5</td><td>扩展池（空则降级核心）</td></tr>
+      <tr><td><b class="hl">主动弱转强</b></td><td>近15日内非一字首板</td><td>平台整理 2-8 天 + 量缩 + 竞价量≥3%</td><td>—（盘中突破监控）</td><td>动态</td><td>无（板块可选）</td></tr>
+    </table>
+  </div>
+
+  <h3>③a 一进二选股评分（97 分制，排序用） <span class="fn">calculate_yje_score</span></h3>
+  <div class="card">
+    <div class="tl-body">
+      <span class="pill gold">封板成交占比25</span> 封板后成交量÷昨日总量：<b>&lt;10%→25</b> | &lt;30%→15 | &lt;50%→5 | ≥50%→0（封板后缩量=筹码锁死）<br>
+      <span class="pill gold">封板时长10</span> 首次封板→收盘分钟数：<b>≥180→10</b> | ≥120→6 | ≥60→3 | &lt;60→0（封得早且久才强）<br>
+      <span class="pill gold">封流比10</span> 买一封单金额÷流通市值：<b>&gt;5%→10</b> | &gt;2%→6 | &gt;1%→3 | 其余0（实盘取今日09:25竞价后五档挂单=隔夜认可度）<br>
+      <span class="pill gold">封成比5</span> 买一封单量÷昨日成交量：<b>&gt;10倍→5</b> | &gt;3倍→3 | &gt;1倍→1 | 其余0<br>
+      <span class="pill gold">一字板5</span> 开盘即涨停（买入端会过滤一字板，这里只加分）<br>
+      <span class="pill gold">价格稳定5</span> 全天振幅÷涨停价：<b>&lt;2%→5</b> | &lt;5%→3 | &lt;8%→1 | 其余0（振幅小=筹码稳）<br>
+      <span class="pill blue">T-1量比20</span> 前日量÷昨日量：<b>&lt;0.3→20</b>（=昨日放量≥3.3倍，首板必须放量）| &lt;0.5→15 | &lt;1.0→5 | ≥1.0→0<br>
+      <span class="pill blue">底部首板15</span> 20日累计跌幅：<b>&lt;-10%→15</b> | &lt;-5%→8 | &lt;0%→3 | 其余0（深度回调后启动更持久）<br>
+      <span class="pill blue">题材2</span> 属于核心概念池：是→2 | 否→0
+    </div>
+  </div>
+
+  <h3>③b 四模式过滤链（每池独立从 initial_list 出发）</h3>
+  <div class="grid g2">
+
+    <div class="card">
+      <div class="tl-title" style="color:var(--red)">一进二（YJE）· 昨日涨停股 → top20</div>
+      <div class="tl-body" style="margin-top:8px">
+        <span class="pill red">昨日涨停</span> close==high_limit（批量）
+        <span class="pill blue">核心概念过滤</span> 只做最强题材
+        <span class="pill blue">封板质量评分排序</span> 取 top20
+        <span class="pill red">剔创业板/科创板</span>
+      </div>
+      <div class="desc" style="margin-top:8px">选股评分 97 分制明细见 <b>③a</b>（封板质量60 + T-1量比20 + 底部首板15 + 题材2）</div>
+    </div>
+
+    <div class="card">
+      <div class="tl-title" style="color:var(--green)">弱转强（RZQ）· 昨日炸板股 → ≤30只</div>
+      <div class="tl-body" style="margin-top:8px">
+        <span class="pill green">昨日炸板</span> high==涨停 但 close≠涨停（摸板没封住）
+        <span class="pill blue">剔前1-2日涨停</span> 避免接力高位连板
+        <span class="pill blue">无量诱多过滤</span> 昨日量 ≤ 20日最大量×90% 或 高点区间量×80% → 剔除
+        <span class="pill blue">5日换手最低30只</span> 筹码锁定优先
+        <span class="pill blue">逐只过滤</span> 均线(close&gt;MA10)、6日涨幅≤50%、K线实体、成交额1-60亿、市值30-1500亿、竞价涨幅0~6%、竞价量≥3%
+        <span class="pill red">剔创业板/科创板</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="tl-title" style="color:var(--blue)">首板（SB）· 13道过滤 → topN</div>
+      <div class="tl-body" style="margin-top:8px">
+        <span class="pill red">技术面 9 道</span>
+        <span class="pill blue">近10日无涨停</span> 首板定义
+        <span class="pill blue">昨日涨幅2~9%</span> 太低不活跃/太高已涨停
+        <span class="pill blue">昨日振幅&gt;2%</span>
+        <span class="pill blue">昨日量比&gt;1.5</span>
+        <span class="pill blue">不破MA5</span> close≥MA5×0.98
+        <span class="pill blue">近4日≥2天量比&gt;1.3</span>
+        <span class="pill blue">MA20斜率≥0</span>（实际未生效，见备注）
+        <span class="pill blue">5日均量&gt;10日均量</span>
+        <span class="pill blue">昨日综合评分&gt;20</span>（涨幅/量比/实体/均线 + 昨日攻击质量）<br>
+        <span class="pill purple">基本面 4 道</span>
+        <span class="pill blue">总市值≥50亿</span>
+        <span class="pill blue">PE&gt;0</span> 剔除亏损
+        <span class="pill blue">60日均额≥1亿</span>
+        <span class="pill blue">流通市值50~1500亿</span>
+      </div>
+      <div class="desc" style="margin-top:8px">→ 扩展概念过滤（三层降级：扩展→核心→保底top20）→ 昨日攻击质量排序 → 取前 N 只<br>池大小随情绪：main/repair ×2（10只）、freeze 保底5只、其余默认5只</div>
+    </div>
+
+    <div class="card">
+      <div class="tl-title" style="color:var(--purple)">主动弱转强（ZRZQ）· 平台整理埋伏</div>
+      <div class="tl-body" style="margin-top:8px">
+        <span class="pill purple">找合格首板</span> 近15日：非一字涨停、非连板、整理2~8天、最新日未涨停
+        <span class="pill blue">10日涨幅&lt;30%</span> 排除已大涨
+        <span class="pill blue">当日换手2%~20%</span>
+        <span class="pill blue">首板成交额≥1亿</span>
+        <span class="pill blue">MA5偏离&lt;5%</span>
+        <span class="pill blue">量缩验证</span> 当前量/首板量&lt;70%（抛压消化）
+        <span class="pill purple">平台整理形态</span> 整理期最低≥首板价×0.85、最高≤首板价×1.10、振幅≤15%
+        <span class="pill blue">5日换手最低30只</span>
+        <span class="pill blue">竞价量≥3%</span> 今日竞价有资金关注
+        <span class="pill blue">板块强度</span> 可选（配置跳过则不过滤）
+      </div>
+    </div>
+
+  </div>
+
+  <h3>③c 首板候选评分（昨日综合评分，&gt; 20 门槛） <span class="fn">get_sb_candidate_pool 第⑬道</span></h3>
+  <div class="card">
+    <div class="tl-body">
+      昨日综合评分 = <b>涨幅分 + 量比分 + 实体分 + 均线分 + 昨日攻击质量</b>（5 项累加，≤20 剔除）<br>
+      <span class="pill gold">涨幅分（满分12）</span> 昨日涨幅 4.5% 为最优：2%~7% → 12 − |涨幅−4.5|×1.5；其他 → max(0, 6 − |涨幅−4.5|)<br>
+      <span class="pill gold">量比分（满分10）</span> 昨日量比 2.25 为最优：1.5~3.0 → 10 − |量比−2.25|×2；其他 → max(0, 5 − |量比−2.25|×1.5)<br>
+      <span class="pill gold">实体分（满分8）</span> K线实体位置：(收盘−最低)÷(最高−最低)×8（收盘位置越高 = 阳线实体越强）<br>
+      <span class="pill gold">均线分（满分7）</span> max(0, 5 − 偏离MA5×0.5) + min(2, MA5斜率×20)（贴均线 + 均线向上双奖励）<br>
+      <span class="pill blue">昨日攻击质量（65分制）</span> analyze_attack_quality(use_yesterday=True)——斜率/回撤/大单/尾盘量能体系<br>
+      <span class="pill red">门槛</span> 总分 ≤ 20 → 剔除（08-05 实测：674 只 → 13 道后剩 5 只，主要卡的是前 12 道，此门槛较宽）
+    </div>
+  </div>
+
+  <h3>④ 情绪周期 → 模式优先级</h3>
+  <div class="tbl-scroll">
+    <table>
+      <tr><th>情绪阶段</th><th>判定条件</th><th>模式优先级</th><th>说明</th></tr>
+      <tr><td style="color:var(--red)">main 主升</td><td>大盘涨&gt;2% 且 涨停&gt;50只</td><td>一进二 &gt; 首板 &gt; 弱转强</td><td>全力进攻，首板池 ×2</td></tr>
+      <tr><td style="color:var(--red)">repair 修复</td><td>大盘涨&gt;0% 且 涨停数&gt;昨日</td><td>一进二 &gt; 首板 &gt; 弱转强</td><td>温和进攻，首板池 ×2</td></tr>
+      <tr><td style="color:var(--gold)">divergence 分歧</td><td>大盘涨&gt;0% 且 涨停&lt;30只</td><td>首板/弱转强谁胜率高谁先 &gt; 一进二</td><td>按近10笔胜率切换（胜率样本&lt;3笔按0.5中性）</td></tr>
+      <tr><td style="color:var(--blue)">decline 退潮</td><td>其他情况</td><td>首板胜率≥45% ? 首板 : 弱转强 &gt; 一进二</td><td>防守</td></tr>
+      <tr><td style="color:var(--green)">freeze 冰点</td><td>大盘跌&gt;1.5% 且 涨停&lt;20只</td><td>弱转强 &gt; 首板 &gt; 一进二</td><td>极度防守，首板保底5只</td></tr>
+      <tr><td>low_success_rate</td><td>一进二近3日胜率&lt;30%</td><td>首板 vs 弱转强 谁胜率高谁先</td><td>暂停一进二</td></tr>
+    </table>
+  </div>
+
+  <h3>⑤ 全池体系总览（谁是谁，谁喂谁）</h3>
+  <div class="chain">
+    <span class="node">全市场 5000+</span><span class="arrow">→</span>
+    <span class="node hot">基础池 initial_list（六层过滤）</span><span class="arrow">→</span>
+    <span class="node">核心概念池（昨日∪竞价）</span><span class="arrow">→</span>
+    <span class="node">扩展概念池（+实时补充）</span>
+  </div>
+  <div class="tbl-scroll">
+    <table>
+      <tr><th>池</th><th>构建依据</th><th>大小</th><th>消费方</th></tr>
+      <tr><td><b>基础池</b> initial_list</td><td>全市场 → 六层过滤（北交所/无效代码/次新/ST/停牌/名称）</td><td>~500-1000只（08-05: 674）</td><td>四模式选股 + 概念池构建 + ZRZQ 扫描</td></tr>
+      <tr><td><b class="hl">核心概念池</b></td><td>昨日涨停股概念 TOP4 ∪ 今日竞价涨停股概念 TOP4</td><td>≤8个</td><td><b>一进二专用</b>（严格，只做最强题材）</td></tr>
+      <tr><td><b class="hl">扩展概念池</b></td><td>核心池 ∪ 实时涨幅≥5%股概念 TOP4（仅竞价涨停&lt;3只时补充）</td><td>≤12个</td><td><b>首板用</b>（宽松容错，空则降级核心池）</td></tr>
+      <tr><td><b>一进二池</b></td><td>昨日涨停股 → 核心概念过滤 → 97分评分排序</td><td>20只</td><td>一进二盘中监控（五维/委比/兜底）</td></tr>
+      <tr><td><b>弱转强池</b></td><td>昨日炸板股 → 剔前1-2日涨停 → 无量诱多剔除 → 5日换手最低30 → 均线/量能/市值/竞价过滤</td><td>≤30只（08-05: 0）</td><td>弱转强监控（<b>不碰概念池</b>）</td></tr>
+      <tr><td><b>首板池</b></td><td>昨日涨2-9%未涨停 → 13道技术过滤 → 扩展概念 → 昨日攻击质量排序</td><td>topN（默认5 / 情绪main·repair×2=10 / 冰点保底5）</td><td>首板监控（五维/早市低门槛/兜底）</td></tr>
+      <tr><td><b>ZRZQ池</b></td><td>近15日内非一字首板 → 平台整理2-8天 → 量缩/换手2-20% → 竞价量≥3%</td><td>动态（08-05: 0）</td><td>ZRZQ 突破监控（<b>不碰概念池</b>）</td></tr>
+      <tr><td><b>盘中买入池</b> pending_list</td><td>监控池 − 一字板 − 已买入 − 失败黑名单</td><td>≤对应池大小</td><td>每分钟 check_*_weibi_signal 触发买入</td></tr>
+      <tr><td><b>持仓池</b> sim_positions</td><td>模拟买入记录（模拟仓）</td><td><b>≤10只全局</b>（各模式上限见仓位控制）</td><td>卖出监控（-7%止损/动态止盈/炸板/尾盘）</td></tr>
+    </table>
+  </div>
+  <div class="desc" style="margin-top:8px">💡 <b>两条独立流水线</b>：① 概念流水线：全市场 → 基础池 → 涨停股概念 → 核心/扩展池（只服务一进二/首板）；② 选股流水线：基础池 → 四模式各自独立候选池（弱转强/ZRZQ 与概念池无关）→ 盘中监控 → 持仓。</div>
+</section>
+
+<!-- ==================== 三、09:27 开盘分类 ==================== -->
+<section>
+  <h2>四、09:27 开盘分类：给每只持仓定当日卖出纪律 <span class="time">卖出计划</span></h2>
+  <div class="grid g4">
+    <div class="card" style="border-color:rgba(242,54,69,.5)">
+      <div class="tl-title" style="color:var(--red)">高开 &gt; +5%</div>
+      <div class="tl-body">止损 0%（不亏就守）<br>14:30 尾盘清仓</div>
+    </div>
+    <div class="card">
+      <div class="tl-title" style="color:var(--gold)">平开 0 ~ +5%</div>
+      <div class="tl-body">止损 −2%<br>10:00 时限退出</div>
+    </div>
+    <div class="card" style="border-color:rgba(14,203,129,.5)">
+      <div class="tl-title" style="color:var(--green)">低开 −2% ~ 0</div>
+      <div class="tl-body">止损 −7%<br>10:00 时限退出</div>
+    </div>
+    <div class="card" style="border-color:rgba(14,203,129,.7)">
+      <div class="tl-title" style="color:var(--green)">极端低开 &lt; −2%</div>
+      <div class="tl-body">立即全仓卖出（不留）<br>跌停价以上才可卖</div>
+    </div>
+  </div>
+  <div class="card">
+    <span class="pill red">首板特殊</span> 首板模式不走开盘分类 → 用 <b>sb_intraday</b> 尾盘止盈止损策略（倾向持有到尾盘博次日溢价）；开盘 &lt; −7% 直接开盘止损。<br>
+    <span class="pill gold">竞价涨停</span> 开盘 ≥ 涨停价×0.995 → 标记涨停持有，不建卖出档案。<br>
+    <span class="pill gold">10:00 时限生效</span> 平开/低开档案的 10:00 退出点 <b>真正执行</b>：到点未封板 → 清仓，不再拿到尾盘（TIME_EXIT_ENABLED，2026-08-08 起；此前仅展示不执行）。<br>
+    <span class="pill blue">动态止盈</span> 一进二/弱转强持仓另有 <b>分级回落止盈 + ATR止损</b>（09:45 后启用，开关 DYNAMIC_TP_ENABLED），详见第七节 ②。
+  </div>
+</section>
+
+<!-- ==================== 四、09:28 竞价预计算 ==================== -->
+<section>
+  <h2>五、09:28 竞价预计算：竞价评分 90 分 <span class="time">全天决策的最大单项</span></h2>
+  <div class="desc">开盘前给每只监控股算好竞价强度缓存，盘中 5 个评分函数直接读缓存（不再重算）。</div>
+
+  <h3>竞价评分拆解（90 = 75 基础 + 15 寒菱）</h3>
+  <div class="grid g3">
+    <div class="card">
+      <div class="scorebar"><span class="label">换手率</span><div class="bar"><div class="fill" style="width:100%;background:var(--red)"></div></div><span class="val">25分</span></div>
+      <div class="tl-body">竞价量 / 昨日量：<b>1.5%~5% 满分</b>；5~10% → 15分；&gt;10% → <b>−10分</b>（过热危险）；&lt;1.5% → 5分</div>
+    </div>
+    <div class="card">
+      <div class="scorebar"><span class="label">量比</span><div class="bar"><div class="fill" style="width:80%;background:var(--gold)"></div></div><span class="val">20分</span></div>
+      <div class="tl-body">竞价量 /（5日均量÷240分钟）：<b>&gt;10倍满分</b>；5~10 → 15分；2~5 → 8分；&lt;2 → 0分</div>
+    </div>
+    <div class="card">
+      <div class="scorebar"><span class="label">涨幅</span><div class="bar"><div class="fill" style="width:60%;background:var(--blue)"></div></div><span class="val">15分</span></div>
+      <div class="tl-body">竞价价相对昨收：<b>2%~5% 满分</b>；1~2% → 10分；5~7% → 8分；&gt;7% → −5分；&lt;1% → 3分</div>
+    </div>
+    <div class="card">
+      <div class="scorebar"><span class="label">委比</span><div class="bar"><div class="fill" style="width:60%;background:var(--purple)"></div></div><span class="val">15分</span></div>
+      <div class="tl-body">由竞价价在【昨收~昨日涨停价】区间位置推算：(竞价价−昨收)÷(昨日涨停价−昨收)×100−50（attribute_history 不含当日 → 涨停价取<b>昨日</b>的）<br>
+      <span class="pill gold">语义</span> 分母=昨日未封住的空间：昨日越接近涨停 + 今日竞价越延续 → 分越高（昨日涨9%的票今日平开即高分）<br>
+      评分：&gt;30→15分 | 15~30→10分 | 0~15→5分 | &lt;0→0分<br>
+      <span class="pill red">昨日涨停股</span> 昨收=昨日涨停价 → 区间失效，<b>改按竞价涨幅分档</b>（2026-08-10 定，消除一进二池恒0分）：<b>2%~5%→15分</b> ｜ 1~2%→10分 ｜ 5~7%→8分 ｜ &gt;7%→−5分 ｜ &lt;1%→3分<br>
+      <span class="pill blue">说明</span> 纯价格推算不依赖五档（09:25 静默期无盘口），实盘/回测统一；聚宽原版昨日涨停恒0分，<b>邮件版 2026-08-10 起改按涨幅分档</b></div>
+    </div>
+    <div class="card" style="border-color:rgba(240,185,11,.5)">
+      <div class="scorebar"><span class="label">寒菱因子</span><div class="bar"><div class="fill" style="width:60%;background:var(--gold)"></div></div><span class="val">15分</span></div>
+      <div class="tl-body">竞价情绪三维（各 0~5 分，阶梯 5/3/1/0）：<br>
+      <b>① 金额占比 5</b>（竞价量×均价估算 ÷ 昨日成交额）：&gt;15%→5分 ｜ &gt;10%→3分 ｜ &gt;5%→1分 ｜ ≤5%→0分<br>
+      <b>② 量占比 5</b>（竞价量 ÷ 昨日成交量）：&gt;20%→5分 ｜ &gt;10%→3分 ｜ &gt;5%→1分 ｜ ≤5%→0分<br>
+      <b>③ 价格稳定性 5</b>（1−std/均价）：&gt;99.5%→5分 ｜ &gt;99%→3分 ｜ &gt;98%→1分 ｜ ≤98%→0分<br>
+      <span class="pill gold">实盘</span> 多时间点序列 → 真实 std（0~5 分）　<span class="pill blue">回测/单点</span> std 不可算 → <b>中性 3 分</b>（不误伤）</div>
+    </div>
+    <div class="card" style="background:var(--card2)">
+      <div class="tl-title" style="color:var(--gold)">数据来源（五级降级）</div>
+      <div class="tl-body">① 实盘轮询缓存（多时间点）→ ② get_trend_data 官方竞价接口（实盘 09:30 前不可用）→ ③ <b>实盘 get_snapshot 兜底（09:30 前：last_px=竞价价、volume=竞价量，全代码批量）</b> → ④ 实盘 get_tick 09:25 撮合点（仅前50只）→ ⑤ 日线 open 近似（量=NaN，量类评分自动 0 分）</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <span class="pill gold">📧 盘前汇总邮件（09:28）</span>
+    <b>【当前持仓·今日卖出候选】</b> 每只持仓带 09:27 开盘分类的卖出计划 ｜
+    <b>【今日选股】</b> 四模式监控池全量 + 情绪周期 + 优先级 ｜
+    <b>【今日买入】</b> 竞价评分≥0 的候选按分排序，每只带五维明细（换手/量比/涨幅/委比/寒菱）｜
+    <b>【今日卖出】</b> 09:27 已触发的卖出（极端低开等）
+  </div>
+</section>
+
+<!-- ==================== 五、盘中 09:30-14:30 ==================== -->
+<section>
+  <h2>六、盘中监控（每分钟）：320 分评分体系 <span class="time">买入信号</span></h2>
+  <div class="desc">对通过粗筛的池内股票（一字板/创业板/已买/黑名单先排除，再查涨幅门槛）跑完整评分，触发任一通道即模拟买入。</div>
+
+  <h3>320 = 五维 220 + 增强 100 + 无量 −15</h3>
+  <div class="card">
+    <div class="scorebar"><span class="label">五维总分</span><div class="bar"><div class="fill" style="width:68%;background:var(--red)"></div></div><span class="val">220 / 220</span></div>
+    <div class="scorebar"><span class="label">　├ 竞价</span><div class="bar"><div class="fill" style="width:90%;background:var(--red)"></div></div><span class="val">90</span></div>
+    <div class="scorebar"><span class="label">　├ 攻击质量</span><div class="bar"><div class="fill" style="width:65%;background:var(--gold)"></div></div><span class="val">65</span></div>
+    <div class="scorebar"><span class="label">　├ 攻击波</span><div class="bar"><div class="fill" style="width:20%;background:var(--blue)"></div></div><span class="val">20</span></div>
+    <div class="scorebar"><span class="label">　├ 日内强度</span><div class="bar"><div class="fill" style="width:35%;background:var(--purple)"></div></div><span class="val">35</span></div>
+    <div class="scorebar"><span class="label">　└ 大单</span><div class="bar"><div class="fill" style="width:10%;background:var(--cyan)"></div></div><span class="val">10</span></div>
+    <div class="scorebar"><span class="label">增强因子</span><div class="bar"><div class="fill" style="width:100%;background:var(--green)"></div></div><span class="val">100</span></div>
+    <div class="scorebar"><span class="label">无量风控</span><div class="bar"><div class="fill" style="width:15%;background:var(--dim)"></div></div><span class="val">0 ~ −15</span></div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <h3 style="margin-top:0">攻击质量 65（拉升过程质量）</h3>
+      <div class="tl-body">
+        <b>核心思想</b>：拉升过程稳不稳、抛压大不大、有没有大资金——攻击质量高的拉升延续性强；大斜率大回撤容易一日游<br>
+        <span class="pill gold">斜率 30</span> 最近10分钟<b>每分钟涨幅（斜率，非总涨幅）</b>：0.8~1.5%/分钟→30分 ｜ 0.5~0.8%→20分 ｜ 1.5~2.5%→15分（过快）｜ &gt;2.5%→8分（火箭）｜ &lt;0.5%→0分<br>
+        <span class="pill gold">回撤 10</span> 拉升中最大回撤：&lt;1.5%→10分 ｜ 1.5~2.5%→6分 ｜ 2.5~4%→3分 ｜ &gt;4%→0分<br>
+        <span class="pill gold">大单占比 20</span> 单分钟成交额&gt;100万的分钟量占比：&gt;50%→20分 ｜ 40~50%→15分 ｜ 30~40%→10分 ｜ 20~30%→5分 ｜ &lt;20%→0分<br>
+        <span class="pill gold">尾盘量能 5</span> 最后5分钟量占全天比例：&gt;20%→5分 ｜ 15~20%→3分 ｜ 10~15%→2分 ｜ &lt;10%→0分
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">增强因子 100（盘中量价二次验证）</h3>
+      <div class="tl-body">
+        <span class="pill green">涨速 25</span> 最近2根1m涨幅 &gt;1.5%满分
+        <span class="pill green">量比 25</span> 今日量/5日均量 &gt;3倍满分
+        <span class="pill green">量放大 20</span> 当前分钟量/30分钟均量 &gt;5倍满分
+        <span class="pill green">均价支撑 10</span> 现价相对分时均价线位置
+        <span class="pill green">大单 10</span> 量比法估算资金活跃度
+        <span class="pill green">板块 10</span> 所属行业前20只平均涨跌幅
+        <span class="pill blue">涨停距离 0</span> 仅参考不评分
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h3 style="margin-top:0">攻击波 20 ＋ 日内强度 35 ＋ 大单 10（拉升节奏与位置）</h3>
+    <div class="tl-body">
+      <span class="pill blue">攻击波 20</span> 扫描最近5根1m：单分钟涨幅&gt;0.15% 且 量比&gt;1.3（量/前3分钟均量）→ 计1次攻击；<b>连续攻击递增加分</b>（第1次1分、第2次2分、第3次起3分封顶，总分封顶20）；下跌分钟（跌幅&gt;0.1%）→ 连续计数−1。连续攻击波多 = 买方力量持续，不是单根脉冲<br>
+      <span class="pill purple">日内强度 35</span> 现价在当日高低区间的相对位置：(现价−当日最低) ÷ (当日最高−当日最低) × 35 —— 现价=当日最低→0分（全天最弱）；现价=当日最高→35分（贴近封板）<br>
+      <span class="pill cyan">大单 10</span> ⚠️ <b>非真实大单</b>（无L2降级代理）：近3分钟均价偏离开盘价 ×8 截断[0,1] → int(×10)。偏离开盘12.5%以上→满分10<br>
+      <span class="pill gold">三处"大单"对照</span> 攻击质量·大单占比20 = 真口径（单分钟成交额&gt;100万的分钟量占比）｜ 五维·大单10 = 价格偏离代理（本卡）｜ 增强·大单10 = 量比法估算资金活跃度
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">无量风控 −15（诱多识别：价格上涨但量能萎缩）</h3>
+    <div class="tl-body">
+      <span class="pill red">−15 严重</span> 量比&lt;0.5 且 分钟量比&lt;0.3
+      <span class="pill red">−10 明显</span> 量比&lt;0.8 且 分钟量比&lt;0.5
+      <span class="pill red">−5 轻度</span> 量比&lt;1.0 且 分钟量比&lt;0.8
+      <span class="pill gold">−2 微缩</span> 量比&lt;1.2
+      <span class="pill blue">兜底拦截</span> 无量 ≤ −10 禁止兜底买入
+    </div>
+  </div>
+
+  <h3>四模式触发通道对比</h3>
+  <div class="tbl-scroll">
+    <table>
+      <tr>
+        <th>通道</th><th>首板</th><th>一进二</th><th>弱转强</th>
+      </tr>
+      <tr>
+        <td style="color:var(--gold)">早盘极速 09:30-09:35<br><span style="font-weight:400;color:var(--dim);font-size:12px">免分钟线</span></td>
+        <td>竞价≥70 + 涨幅≥5% + rise_risk&lt;15</td>
+        <td>同首板</td>
+        <td>竞价≥70 + 涨幅≥3% + rise_risk&lt;15</td>
+      </tr>
+      <tr>
+        <td style="color:var(--gold)">早市低门槛 09:30-10:00</td>
+        <td>五维≥90 + 涨幅≥7% + 委比≥60% + risk&lt;15</td>
+        <td>同左 + <b>强势豁免</b>（五维≥150/总分≥220/竞价≥80 时 risk 不拦）</td>
+        <td>同首板</td>
+      </tr>
+      <tr>
+        <td style="color:var(--red)">主条件</td>
+        <td>五维≥130 + 涨幅≥5%</td>
+        <td>同首板</td>
+        <td>五维≥100 + 涨幅≥3%</td>
+      </tr>
+      <tr>
+        <td style="color:var(--blue)">综合兜底</td>
+        <td>总分≥170 + 涨幅≥5%</td>
+        <td>同首板</td>
+        <td>总分≥130 + 涨幅≥3%</td>
+      </tr>
+      <tr>
+        <td style="color:var(--green)">委比通道</td>
+        <td>—</td>
+        <td>委比≥80% 直接买</td>
+        <td>委比≥70% 直接买</td>
+      </tr>
+      <tr>
+        <td style="color:var(--purple)">涨幅兜底</td>
+        <td>涨幅7%~9.5% + 攻击≥20或涨幅≥7% + 增强≥50 + 无量&gt;−10</td>
+        <td>涨幅8%~9.8%（≥9.8% 已涨停不买）</td>
+        <td>涨幅8%~9.5% + 攻击/增强≥50 + 无量&gt;−10</td>
+      </tr>
+      <tr>
+        <td style="color:var(--purple)">ZRZQ 平台突破</td>
+        <td colspan="2">—</td>
+        <td>现价≥首板价×1.01 + 涨幅≥3% +（量比≥1.2 或 涨幅≥5%）</td>
+      </tr>
+    </table>
+  </div>
+
+  <h3>买入时点仓位控制（每笔买入前四道闸）</h3>
+  <div class="tbl-scroll">
+    <table>
+      <tr><th>模式</th><th>最多只数</th><th>资金上限</th><th>单票金额</th><th>槽位检查</th></tr>
+      <tr><td><b class="hl">一进二</b></td><td>4（g.yje_max_positions）</td><td>无独立上限（受全局 10 只 + 现金约束）</td><td>总资产×1.0÷4 = <b>25%</b></td><td>4 − 已持 yje</td></tr>
+      <tr><td><b class="hl">首板</b></td><td>可买 4（监控池 100）</td><td><b>30%</b>（sb_max_ratio）</td><td>总资产×30%÷4 = <b>7.5%</b></td><td>4 − 已持 sb</td></tr>
+      <tr><td><b class="hl">弱转强</b></td><td>4（rzq_max_positions）</td><td><b>40% 硬上限</b>（rzq_max_ratio）</td><td>动态：min(总资产÷10, 剩余额度÷剩余槽位) ≈ 10%</td><td>min(4 − 已持, 10 − 总持仓)</td></tr>
+      <tr><td><b class="hl">主动弱转强</b></td><td>与 RZQ 共享</td><td>共享 40%</td><td>同 RZQ</td><td>同 RZQ（zrzq_priority 优先买入）</td></tr>
+    </table>
+  </div>
+  <div class="card" style="margin-top:10px">
+    <span class="pill red">闸1 槽位</span> 模式上限 − 已持该模式数，槽位为 0 → 停止该模式买入<br>
+    <span class="pill red">闸2 资金</span> 现金 ≥ 单票金额才下单（不足跳过）；弱转强另查 40% 硬上限（已用额度 ≥ 总资产×40% → 跳过）<br>
+    <span class="pill red">闸3 全局</span> 总持仓 <b>10 只</b> 硬顶（弱转强槽位 = min(模式剩余, 全局剩余)）<br>
+    <span class="pill gold">闸4 优先级</span> 资金共享先到先得：priority_config 按情绪周期动态定（repair 期 yje→sb→rzq）；一进二 4×25% 理论可吃满 100%，首板/弱转强在 YJE 未满仓时才有资金可分<br>
+    <span class="pill blue">单票基准</span> 金额按<b>总资产</b>计算（非现金）→ 满仓后现金闸自动拦截后续买入
+  </div>
+
+  <div class="card" style="margin-top:14px;border-color:rgba(242,54,69,.4)">
+    <h3 style="margin-top:0;color:var(--red)">rise_risk 诱多拦截（≥15 拦截买入）</h3>
+    <div class="tl-body">
+      <span class="pill red">涨速过快 10</span> 近5分钟涨幅&gt;5%→10分 / &gt;3%→6分 / &gt;2%→3分
+      <span class="pill red">量价背离 10</span> 后3分钟均量/前3分钟均量&lt;0.8 且涨&gt;3%→10分
+      <span class="pill red">委托失衡 10</span> 委比&lt;20 且涨&gt;3%→10分
+      <span class="pill gold">强势豁免</span> 一进二：五维≥150 / 总分≥220 / 竞价≥80 可无视拦截
+      <span class="pill blue">二次复活</span> 首板：被拦后 3.5 分钟内 risk 回落&lt;15 且评分达标 → 复活买入
+    </div>
+  </div>
+  <div class="desc" style="margin-top:8px">📤 <b>卖出监控明细见下方第七节 卖出体系</b>（-7%硬止损+无量保护 / 炸板封单 / 开板恢复 / 概念炸板 / 动态止盈 / 首板特殊）——本节只讲买入侧拦截。</div>
+</section>
+
+<!-- ==================== 六、卖出体系 ==================== -->
+<section>
+  <h2>七、卖出体系：四模式 × 四类卖出 <span class="time">尾盘未封板必卖 · 隔日超短不过夜</span></h2>
+  <div class="desc">卖出是"<b>时间纪律</b> + <b>止损纪律</b> + <b>止盈纪律</b>"三轨：<b>时间轨</b>（10:00 时限 / 10:30 半仓 / 14:30 尾盘清仓）+ <b>止损轨</b>（-7% 硬止损 / 开盘分类 / 炸板风控）+ <b>止盈轨</b>（分级回落止盈 / ATR止损，2026-08-08 新增，开关 DYNAMIC_TP_ENABLED）。所有涨幅/盈亏基于昨收基准（交易所 preclose，除权日正确）。</div>
+
+  <h3>① 四模式卖出规则（每模式一张卡）</h3>
+  <div class="grid g2">
+    <div class="card" style="border-color:rgba(88,166,255,.4)">
+      <div class="tl-title" style="color:var(--blue)">一进二（YJE）· 追板博连板</div>
+      <div class="tl-body" style="margin-top:8px">
+        <span class="pill red">开盘分类</span> 高开&gt;5%→止损0%+14:30退出；平开0~5%→止损−2%+10:00退出；低开−2%~0→止损−7%+10:00退出；极低开&lt;−2%→立即全卖<br>
+        <span class="pill red">盘中止损</span> 跌破<b>−7%</b> 硬止损（下跌无量保护例外）<br>
+        <span class="pill red">炸板保护</span> 涨停持仓封单&lt;1000手 → 立即全卖；&lt;5000手 → 预警<br>
+        <span class="pill blue">动态止盈</span> 09:45 后分级回落止盈 + ATR止损（冲高≥8%回落4% / 5~8%回落3% / 3~5%回落2%；详见下方②）<br>
+        <span class="pill gold">10:30 半仓</span> 未封板 → 卖可卖部分 50%<br>
+        <span class="pill blue">14:30 尾盘</span> 未封板 → <b>全卖</b>；封板 → 持有博<b>连板</b>
+      </div>
+    </div>
+    <div class="card" style="border-color:rgba(240,136,62,.4)">
+      <div class="tl-title" style="color:var(--accent)">首板（SB）· 买隔夜情绪</div>
+      <div class="tl-body" style="margin-top:8px">
+        <span class="pill blue">不走开盘分类</span> sb_intraday 尾盘止盈止损策略，倾向<b>持有到尾盘博次日溢价</b><br>
+        <span class="pill red">开盘止损</span> 开盘 ≤−7% → 直接止损（不跌停才可卖）<br>
+        <span class="pill red">盘中止损</span> 跌破<b>−7%</b> 硬止损（下跌无量保护例外）<br>
+        <span class="pill red">炸板保护</span> 封单&lt;1000手 → 全卖<br>
+        <span class="pill gold">10:30 半仓</span> 未封板 → 卖可卖部分 50%<br>
+        <span class="pill blue">14:30 尾盘</span> 未封板 → <b>全卖</b>；封板 → 持有 + was_limit_up 标记，次日继续博<b>溢价</b><br>
+        <span class="pill blue">动态止盈不套用</span> 首板保留原版卖出纪律（sb_intraday 尾盘止盈止损）
+      </div>
+    </div>
+    <div class="card" style="border-color:rgba(188,140,255,.4)">
+      <div class="tl-title" style="color:var(--purple)">弱转强（RZQ）· 低吸防守</div>
+      <div class="tl-body" style="margin-top:8px">
+        <span class="pill red">开盘分类</span> 与一进二相同四档（高开&gt;5%→0%+14:30 / 平开→−2%+10:00 / 低开→−7%+10:00 / 极低开→立即卖）<br>
+        <span class="pill red">盘中止损</span> 跌破<b>−7%</b> 硬止损（无量保护例外）<br>
+        <span class="pill red">炸板保护</span> 封单&lt;1000手 → 全卖<br>
+        <span class="pill blue">动态止盈</span> 09:45 后分级回落止盈 + ATR止损（与一进二相同档位，详见下方②）<br>
+        <span class="pill gold">10:30 半仓</span> 未封板 → 卖 50% 可卖<br>
+        <span class="pill blue">14:30 尾盘</span> 未封板 → <b>全卖</b>；封板 → 持有博<b>连板</b>
+      </div>
+    </div>
+    <div class="card" style="border-color:rgba(57,197,207,.4)">
+      <div class="tl-title" style="color:var(--cyan)">主动弱转强（ZRZQ）· 平台突破</div>
+      <div class="tl-body" style="margin-top:8px">
+        <span class="pill blue">与弱转强合并池</span> 卖出规则完全同 RZQ（开盘分类 + −7% 止损 + 10:30 半仓 + 尾盘未封板全卖）<br>
+        <span class="pill blue">突破买入</span> 平台突破首板价 1% 买入 → 按弱转强纪律持有<br>
+        <span class="pill gold">15日过期清理</span> daily_reset 清理过期 ZRZQ 监控（cleanup_zrzq_expired_stocks）
+      </div>
+    </div>
+  </div>
+
+  <h3>② 盘中卖出监控（每分钟，5 个） <span class="fn">sell_realtime_monitor / sell_intraday_monitor(含动态止盈块) / monitor_limit_up_stocks / check_concept_implosion</span></h3>
+  <div class="grid g2">
+    <div class="card" style="border-color:rgba(242,54,69,.4)">
+      <div class="tl-title" style="color:var(--red)">-7% 硬止损 <span class="fn">sell_intraday_monitor</span></div>
+      <div class="tl-body">浮亏 ≤ <b>−7%（相对持仓成本价，非当日跌幅）</b> → 卖出<br>
+      <span class="pill gold">无量保护</span> 下跌无量（fall_low_volume≥10）→ <b>暂停硬止损</b>，防无量跌停洗盘被洗出</div>
+    </div>
+    <div class="card" style="border-color:rgba(242,54,69,.3)">
+      <div class="tl-title" style="color:var(--red)">炸板保护 <span class="fn">monitor_limit_up_stocks</span></div>
+      <div class="tl-body">涨停持仓<b>封单 &lt; 1000手</b> → 立即全卖（封不住就跑）<br>
+      封单 &lt; 5000手 → 预警盯防</div>
+    </div>
+    <div class="card" style="border-color:rgba(240,185,11,.4)">
+      <div class="tl-title" style="color:var(--gold)">涨停开板恢复</div>
+      <div class="tl-body">现价 ≥ 涨停价×0.998 → 标记涨停持有（暂停止损监控）；<br>开板（现价跌破涨停价）→ <b>清除涨停标记、恢复 -7% 止损监控</b>；重新封板 → 重新标记。<br><span class="pill gold">基准重置</span> 开板时日内高点回撤基准 <b>重置为开板价</b>（否则从涨停价算回撤会开板即卖）；回封成功清除"不赌回封"计时</div>
+    </div>
+    <div class="card" style="border-color:rgba(14,203,129,.4)">
+      <div class="tl-title" style="color:var(--green)">动态止盈 · 分级回落 + ATR止损 <span class="fn">sell_intraday_monitor 动态止盈块</span></div>
+      <div class="tl-body">一进二/弱转强持仓（首板除外，开关 <code>DYNAMIC_TP_ENABLED</code>）：<b>日内高点追踪</b>，未封板时按冲高力度分级回撤卖出——<br>
+      冲高 ≥8% → 从高点回撤 <b>4%</b> 走 ｜ 冲高 5~8% → 回撤 <b>3%</b> 走 ｜ 冲高 3~5% → 回撤 <b>2%</b> 走（TRAIL_TIERS 可调）。<br>
+      <span class="pill green">ATR止损</span> 高点 − <b>1×ATR</b>（分钟振幅均值，最近30根）与固定线并存，<b>谁先触发谁卖</b>，波动大时自动收紧。<br>
+      <span class="pill gold">防洗盘</span> 09:30-09:45 用宽松档回撤 6%；冲高 &lt;3% 不触发；封板不设回撤。<br>
+      <span class="pill red">已还原</span> "不赌回封"观察窗（开板 5 分钟未回封卖出）<b>已关闭</b>（NO_RE_SEAL_ENABLED=False），开板后与原版一致：继续持有等回封，交给 -7%/尾盘。</div>
+    </div>
+    <div class="card" style="border-color:rgba(188,140,255,.4)">
+      <div class="tl-title" style="color:var(--purple)">概念炸板风控 <span class="fn">check_concept_implosion</span></div>
+      <div class="tl-body">同一概念 <b>≥3 只炸板</b> → 该概念<b>全部持仓批量卖出</b>（板块退潮信号，先跑为敬）</div>
+    </div>
+  </div>
+
+  <h3>③ 时间点（四大纪律时刻）</h3>
+  <div class="grid g4">
+    <div class="card" style="border-color:rgba(240,185,11,.4)">
+      <div class="tl-title" style="color:var(--gold)">10:00 时限退出 <span class="fn">sell_intraday_monitor</span></div>
+      <div class="tl-body">平开/低开档案（止损 −2% / −7% + 10:00 退出）到点<b>未封板</b> → 清仓，不再拿到尾盘（2026-08-08 起真正执行；此前时限仅展示）。</div>
+    </div>
+    <div class="card">
+      <div class="tl-title" style="color:var(--gold)">10:30 半仓止盈 <span class="fn">sell_1030_half_position</span></div>
+      <div class="tl-body">昨日持仓未涨停 → 卖出可卖部分 <b>50%</b>（锁定利润）；<br>已封板 → 保护持有（首板博次日溢价 / 一进二·弱转强博连板）。<br>每只当天只执行一次；T+1 当日买入不卖。</div>
+    </div>
+    <div class="card" style="border-color:rgba(242,54,69,.4)">
+      <div class="tl-title" style="color:var(--red)">14:30 尾盘清仓（主卖出） <span class="fn">sell_check_afternoon</span></div>
+      <div class="tl-body">未封板（&lt;涨停价×0.995）→ <b>全部卖出</b>（无论盈亏，隔日超短不过夜）；<br>已封板 → 持有过夜博溢价/连板。<br>T+1 双重隔离：closeable=0 或 在今日买入列表 → 不卖。</div>
+    </div>
+    <div class="card" style="border-color:rgba(240,185,11,.4)">
+      <div class="tl-title" style="color:var(--gold)">14:55 日终 <span class="fn">daily_reset</span></div>
+      <div class="tl-body">① 模拟持仓按收盘价更新 → ② 📧 盘尾汇总邮件（完整四大块）→ ③ 当日记录归档 → ④ 清空临时状态 → ⑤ 次日 T+1 全部可卖 → ⑥ 清理过期 ZRZQ 监控。</div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 七、邮件体系 ==================== -->
+<section>
+  <h2>八、邮件体系 <span class="time">3 类 14 封（仅实盘发送，同分钟限 1 封）</span></h2>
+  <div class="grid g2">
+    <div class="card">
+      <h3 style="margin-top:0;color:var(--gold)">📧 汇总邮件 ×2</h3>
+      <div class="tl-body">
+        <b>盘前 09:28</b>：持仓+卖出计划 ｜ 选股 ｜ 竞价买入候选（带评分明细）｜ 已触发卖出<br>
+        <b>盘尾 14:55</b>：持仓（收盘价）｜ 选股 ｜ 今日买入 ｜ 今日卖出（完整复盘）
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;color:var(--red)">📧 盘中操作邮件 ×12</h3>
+      <div class="tl-body">
+        <b>买入 8 种</b>：首板 / 首板兜底 / 一进二 / 一进二兜底 / ZRZQ突破 / 弱转强 / 弱转强委比 / 弱转强兜底<br>
+        <b>卖出 5 种</b>：盘中止损（-7%）/ 炸板保护（封单&lt;1000手）/ <b>动态止盈（分级回落·ATR·10:00时限）</b> / 尾盘清仓 / 首板卖出记录
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="foot">
+  打板策略-PT-邮件版 · 模拟仓观察版（无真实委托，模拟持仓 + 邮件汇报）· 评分 320 分制 · 生成于 2026-08-03 · 卖出端优化更新于 2026-08-08 · 评分体系明细补全更新于 2026-08-09
+</div>
+
+</div>
+</body>
+</html>
