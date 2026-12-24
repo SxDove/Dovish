@@ -61,6 +61,7 @@ backend/.venv/
 # Runtime data and private credentials
 backend/data/cache/*
 !backend/data/cache/.gitkeep
+data/cache/
 backend/data/private/
 **/eastmoney_cookies.txt
 *.tsbuildinfo

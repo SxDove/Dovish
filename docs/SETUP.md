@@ -94,6 +94,8 @@ npm run dev
 
 访问 `http://localhost:3000` 即可使用。
 
+系统监控台位于 `http://localhost:3000/monitor`，后端探针接口为 `http://127.0.0.1:8000/api/monitor/status`。根目录 `start.bat` 会等待前后端就绪后自动打开监控台与首页。
+
 ---
 
 ## 四、日常启动
@@ -158,7 +160,7 @@ Dovish/
 │   ├── data/cache/          # 运行时缓存（自动生成，不提交）
 │   ├── data/private/        # 本机私密配置（不提交）
 │   └── .env                 # 环境变量
-├── frontend/                # Next.js 前端与页面路由
+├── frontend/                # Next.js 前端、页面路由与 /monitor 监控台
 ├── docs/                    # 部署指南、架构文档、项目目录.html
 ├── research/                # 策略研究、回测、报告和导出代码
 ├── tools/                   # 当前使用的量化辅助脚本

@@ -5,6 +5,7 @@ Dovish 是一个由 Next.js 前端和 FastAPI 后端组成的 A 股量化分析�
 ## 从这里开始
 
 - 日常启动：运行根目录的 `start.bat`，前端地址为 `http://localhost:3000`，后端文档为 `http://127.0.0.1:8000/docs`。
+- 系统监控台：`http://localhost:3000/monitor`。`start.bat` 会在前后端就绪后自动打开监控台和首页。
 - 新机器部署：阅读 [docs/SETUP.md](docs/SETUP.md)。
 - 浏览全部目录：打开 `docs/项目目录.html`。该页面由 `tools/build_project_catalog.py` 根据当前文件生成。
 - 查看整理记录：阅读 `docs/整理记录-20261224.md`。
@@ -13,8 +14,8 @@ Dovish 是一个由 Next.js 前端和 FastAPI 后端组成的 A 股量化分析�
 
 | 目录 | 职责 |
 | --- | --- |
-| `frontend/` | Next.js 16、React 19、TypeScript、ECharts 页面与应用内 API 路由 |
-| `backend/` | FastAPI 服务、行情数据源、筛选与量化计算服务 |
+| `frontend/` | Next.js 16、React 19、TypeScript、ECharts 页面、系统监控台与应用内 API 路由 |
+| `backend/` | FastAPI 服务、行情数据源、筛选与量化计算服务、探针与请求遥测 |
 | `research/` | PTrade/聚宽策略、专题研究、回测脚本、导出报告与 API 摘录 |
 | `docs/` | 部署文档、架构图、速查资料、清理记录与可视化目录 |
 | `tools/` | 当前使用的因子校验与行业数据辅助脚本 |
@@ -35,3 +36,13 @@ python tools/build_project_catalog.py
 ```
 
 脚本只扫描当前工作区并重写 `docs/项目目录.html`。
+
+## 系统监控台
+
+监控台位于 `/monitor`，后端状态接口为 `/api/monitor/status`：
+
+- 核心探针每 10 秒检查后端健康、技能目录、数据代理目录和本地任务状态。
+- 业务探针每 60 秒检查快讯、产业链、资金流和新闻等只读接口，并缓存一分钟。
+- 全市场扫描、研报生成、强制刷新和 POST 接口采用被动观测，真实页面调用后自动记录状态、HTTP 码与耗时。
+- 前端页面由浏览器同源探活，每 30 秒更新一次。
+- 同花顺相关接口依赖本机环境变量 `THS_COOKIE`，缺失时监控台会把对应接口标为异常并显示原因。

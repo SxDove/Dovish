@@ -16,6 +16,8 @@ from app.api.trend_analysis import router as trend_router
 from app.api.industry_chain import router as industry_chain_router
 from app.api.global_news import router as global_news_router
 from app.api.smallcap import router as smallcap_router
+from app.api.monitor import router as monitor_router
+from app.monitoring import install_request_monitor
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
@@ -35,6 +37,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+install_request_monitor(app)
 
 app.include_router(data_router)
 app.include_router(canslim_router)
@@ -47,6 +50,7 @@ app.include_router(trend_router)
 app.include_router(industry_chain_router)
 app.include_router(global_news_router)
 app.include_router(smallcap_router)
+app.include_router(monitor_router)
 
 
 @app.get("/")

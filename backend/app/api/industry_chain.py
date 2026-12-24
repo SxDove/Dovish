@@ -10,7 +10,7 @@
 """
 import os, urllib.request, re, sys, json, threading
 from concurrent.futures import ThreadPoolExecutor
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 router = APIRouter(prefix="/api/industry-chain", tags=["industry-chain"])
 
@@ -210,7 +210,10 @@ _THS_COOKIE = os.getenv("THS_COOKIE", "").strip()
 
 def _ths_cookie():
     if not _THS_COOKIE:
-        raise RuntimeError("缺少 THS_COOKIE 环境变量；请先从同花顺网页登录并配置本机环境变量。")
+        raise HTTPException(
+            status_code=503,
+            detail="缺少 THS_COOKIE 环境变量；请先从同花顺网页登录并配置本机环境变量。",
+        )
     return _THS_COOKIE
 
 

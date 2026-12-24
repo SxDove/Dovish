@@ -18,6 +18,7 @@ const navItems = [
   { href: "/money-flow", label: "资金流" },
   { href: "/news", label: "新闻" },
   { href: "/chat", label: "聊天" },
+  { href: "/monitor", label: "监控" },
 ];
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
