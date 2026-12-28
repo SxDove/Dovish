@@ -1,0 +1,26 @@
+"""SQLAlchemy session foundation for the new PostgreSQL data layer.
+
+Nothing in the legacy endpoints imports this module yet, so the application can
+still run while PostgreSQL is not started. New repositories and ingestion jobs
+must use get_db()/SessionLocal instead of opening ad-hoc database connections.
+"""
+from __future__ import annotations
+
+from collections.abc import Generator
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.config import get_settings
+
+settings = get_settings()
+engine = create_engine(settings.database_url, pool_pre_ping=True, future=True)
+SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+
+
+def get_db() -> Generator[Session, None, None]:
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()

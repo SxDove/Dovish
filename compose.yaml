@@ -1,0 +1,25 @@
+name: dovish
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: dovish-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dovish}
+      POSTGRES_USER: ${POSTGRES_USER:-dovish}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dovish_dev_password}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - dovish_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dovish} -d ${POSTGRES_DB:-dovish}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+volumes:
+  dovish_postgres_data:
+    name: dovish_postgres_data

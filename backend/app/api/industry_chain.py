@@ -8,9 +8,11 @@
   - 边   = 上游→下游(行内) + 跨链边(一个行业可跨链连接)
 返回: { chains, nodes, edges }
 """
-import os, urllib.request, re, sys, json, threading
+import urllib.request, re, sys, json, threading
 from concurrent.futures import ThreadPoolExecutor
 from fastapi import APIRouter, HTTPException
+
+from app.config import get_settings
 
 router = APIRouter(prefix="/api/industry-chain", tags=["industry-chain"])
 
@@ -205,7 +207,7 @@ THEME_ETF = {
 }
 
 # THS 行业板块 Cookie 从本机环境变量读取，禁止把登录凭据写入源码。
-_THS_COOKIE = os.getenv("THS_COOKIE", "").strip()
+_THS_COOKIE = get_settings().ths_cookie
 
 
 def _ths_cookie():

@@ -61,6 +61,8 @@ backend/.venv/
 # Runtime data and private credentials
 backend/data/cache/*
 !backend/data/cache/.gitkeep
+backend/data/raw/
+backend/app/data/mx_screener/
 data/cache/
 backend/data/private/
 **/eastmoney_cookies.txt

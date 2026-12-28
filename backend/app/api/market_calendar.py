@@ -272,7 +272,7 @@ def weekly_effect(years: int = 5, months: int = 0, index: str = "000001.SH", for
 
 # ═══════════════════════════════════════════════
 #  日内效应：上午 vs 下午强弱（同花顺5分线）+ 日内形态（同花顺日线）
-#  数据源：同花顺 d.10jqka.com.cn（a-stock skill 直连，非 tushare/akshare）
+#  过渡数据源：同花顺 d.10jqka.com.cn（后续评估迁移到 Tushare 分钟行情）
 # ═══════════════════════════════════════════════
 
 from app.services.ths_kline import ths_client, PERIOD_M5, PERIOD_DAILY

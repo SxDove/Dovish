@@ -1,7 +1,7 @@
 """
 CANSLIM 选股计算服务
 
-基于 tushare 数据源（主），akshare 降级备用。
+基于 Tushare 数据源；数据源失败时明确返回失败，不切换其他来源。
 完全对齐 PTrade 版逻辑：
 
     流程: 全市场行情 → 过滤ST/停牌/688/300
@@ -186,7 +186,7 @@ def start_background_compute(date_str: str = None) -> dict:
 
 
 # ═══════════════════════════════════════════
-#  行情数据获取（tushare 主，akshare 备）
+#  行情数据获取（仅 Tushare）
 # ═══════════════════════════════════════════
 
 def _get_prev_trade_date(date_str: str) -> Optional[str]:
@@ -208,9 +208,7 @@ def _get_prev_trade_date(date_str: str) -> Optional[str]:
 def _fetch_market_data() -> Optional[pd.DataFrame]:
     """
     获取全市场 A 股数据（含市值、换手率、价格、涨跌幅）。
-    主: tushare daily + daily_basic
-    备: akshare stock_zh_a_spot_em
-    再备: 腾讯财经
+    仅使用 Tushare daily + daily_basic + stock_basic。
     返回 DataFrame，包含列:
         代码, 名称, 最新价, 涨跌幅, 流通市值, 换手率
     """
@@ -293,33 +291,8 @@ def _fetch_market_data() -> Optional[pd.DataFrame]:
     except Exception as e:
         logger.warning(f"tushare 行情失败: {type(e).__name__}: {e}")
 
-    # ── 方案2: akshare ──
-    _update_progress("fetch_spot", 5, "tushare 不可用，切换 akshare...")
-    logger.info("降级到 akshare 获取行情...")
-    try:
-        import akshare as ak
-        df = ak.stock_zh_a_spot_em()
-        if df is not None and not df.empty:
-            logger.info(f"akshare 行情 OK: {len(df)}只")
-            # akshare 总市值/流通市值已经是元
-            return df.rename(columns={
-                "代码": "代码", "名称": "名称", "最新价": "最新价",
-                "涨跌幅": "涨跌幅", "流通市值": "流通市值", "换手率": "换手率",
-            })
-    except Exception as e:
-        logger.warning(f"akshare 行情失败: {e}")
-
-    # ── 方案3: 腾讯财经（作为最后兜底） ──
-    _update_progress("fetch_spot", 5, "所有主数据源不可用，尝试腾讯财经...")
-    try:
-        from app.services.canslim_fallback import fetch_from_tencent
-        return fetch_from_tencent()
-    except ImportError:
-        logger.warning("canslim_fallback 模块不存在，使用内置腾讯财经")
-        return _fetch_from_tencent()
-    except Exception as e:
-        logger.error(f"腾讯财经也失败: {e}")
-
+    _update_progress("fetch_spot", 0, "Tushare 行情获取失败，等待重试")
+    logger.warning("Tushare 行情不可用，停止本次扫描，不切换其他数据源")
     return None
 
 
@@ -1460,68 +1433,3 @@ def _compute_canslim(date_str: str) -> dict:
     logger.info(f"CANSLIM 完成: {len(high_score_stocks)}只通过(≥5分), 耗时{elapsed}s")
     _update_progress("done", 100, f"扫描完成！{len(scored)}只通过筛选，耗时{elapsed}秒")
     return result
-
-
-# ── 降级: 腾讯财经（最后兜底） ──────────────
-
-def _fetch_from_tencent() -> Optional[pd.DataFrame]:
-    """从腾讯财经 API 获取全市场行情。"""
-    import httpx as _httpx
-    import akshare as ak
-
-    try:
-        df_codes = ak.stock_info_a_code_name()
-        codes = df_codes["code"].tolist()
-    except Exception:
-        codes = []
-        for prefix in ["600", "601", "603", "605", "000", "001", "002", "003"]:
-            codes.extend([f"{prefix}{i:03d}" for i in range(1, 999)])
-
-    logger.info(f"腾讯财经: 获取 {len(codes)} 只股票行情")
-    _update_progress("fetch_spot", 8, f"腾讯财经 {len(codes)} 只（分批发）...")
-
-    batch_size = 50
-    rows = []
-    for start in range(0, len(codes), batch_size):
-        batch = codes[start:start + batch_size]
-        symbols = ",".join(f"sh{c}" if c.startswith(("6", "9")) else f"sz{c}" for c in batch)
-        url = f"http://qt.gtimg.cn/q={symbols}"
-        for attempt in range(3):
-            try:
-                r = _httpx.get(url, timeout=15)
-                if r.status_code != 200:
-                    continue
-                for line in r.text.strip().split("\n"):
-                    line = line.strip().rstrip(";")
-                    if "=" not in line:
-                        continue
-                    parts = line.split("=", 1)
-                    if len(parts) != 2:
-                        continue
-                    val = parts[1].strip('"').split("~")
-                    if len(val) < 10:
-                        continue
-                    try:
-                        current_price = float(val[3]) if val[3] else 0
-                        prev_close = float(val[4]) if val[4] else 0
-                        volume = int(val[6]) if val[6] else 0
-                        change_pct = round((current_price - prev_close) / prev_close * 100, 2) if prev_close > 0 else 0
-                        name = val[1]
-                        code = val[2]
-                        turnover = volume * 100 * current_price / max(100e8, 1) * 100
-                        rows.append({
-                            "代码": code, "名称": name, "最新价": current_price,
-                            "涨跌幅": change_pct, "流通市值": 100e8,
-                            "换手率": turnover, "成交量": volume * 100,
-                        })
-                    except (ValueError, IndexError):
-                        continue
-                break
-            except Exception:
-                if attempt < 2:
-                    time.sleep(1)
-
-    if not rows:
-        raise ConnectionError("腾讯财经未返回数据")
-
-    return pd.DataFrame(rows)

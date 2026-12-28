@@ -17,7 +17,7 @@ from typing import List, Dict
 import httpx
 
 
-EM_API_KEY = os.environ.get("EM_API_KEY", "em_kSPyC2vYpocvDB2Y00FEGGGK6T3QjakC").strip()
+EM_API_KEY = os.environ.get("EM_API_KEY", "").strip()
 
 
 TOOL_NAME = "股票基金筛选"
@@ -192,6 +192,9 @@ async def query_mx_stocks_screener(
         包含 csv_path, description_path, row_count, query，selectType；若失败则含 error。
     """
     output_dir.mkdir(parents=True, exist_ok=True)
+
+    if not EM_API_KEY:
+        return {"error": "EM_API_KEY 未配置，妙想选股（过渡）不可用"}
 
     result = {
         "csv_path": None,

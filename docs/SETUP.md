@@ -100,6 +100,8 @@ npm run dev
 
 ## 四、日常启动
 
+新的 PostgreSQL 数据层使用根目录 `compose.yaml`。先启动 Docker Desktop，再执行 `docker compose up -d postgres`；本地连接说明见 `docs/development/README.md`。现有旧接口仍兼容文件缓存，迁移尚在分批进行。
+
 ```bash
 # 后端（backend 目录下）
 .venv/Scripts/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
@@ -161,11 +163,13 @@ Dovish/
 │   ├── data/private/        # 本机私密配置（不提交）
 │   └── .env                 # 环境变量
 ├── frontend/                # Next.js 前端、页面路由与 /monitor 监控台
+├── docs/development/        # 开发规范、数据契约、配置项、Tushare 权限矩阵
 ├── docs/                    # 部署指南、架构文档、项目目录.html
 ├── research/                # 策略研究、回测、报告和导出代码
 ├── tools/                   # 当前使用的量化辅助脚本
 ├── personal/                # 个人备考、营养/中医与简历资料
 ├── archive/                 # 旧备份、历史计划和冗余草稿
+├── compose.yaml             # 本地 PostgreSQL 开发容器
 └── start.bat                # 一键启动前后端
 ```
 

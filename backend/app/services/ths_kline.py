@@ -1,7 +1,7 @@
 """
 同花顺 K线客户端 — 独立直连 d.10jqka.com.cn（a-stock skill 的「同花顺」备胎源）
 
-本模块不依赖 tushare / akshare，仅用同花顺公开 HTTP 接口（零鉴权，仅需 UA）。
+过渡模块：仅用同花顺公开 HTTP 接口补充 K 线，后续由 Tushare 数据仓储替代。
 数据源实测（2026-09 验证，代码：上证指数 = hs_1A0001）：
 
   GET https://d.10jqka.com.cn/v6/line/hs_{code}/{period}/last.js

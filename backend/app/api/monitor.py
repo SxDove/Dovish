@@ -36,9 +36,7 @@ class ProbeSpec:
 PROBE_SPECS: tuple[ProbeSpec, ...] = (
     ProbeSpec("root", "API 根路径", "系统", "GET", "/", "/", "core", 5),
     ProbeSpec("health", "后端健康检查", "系统", "GET", "/health", "/health", "core", 5),
-    ProbeSpec("mx_skills", "妙想技能目录", "妙想 Skills", "GET", "/api/mx/skills", "/api/mx/skills", "core", 5),
-    ProbeSpec("akshare_catalog", "AkShare 函数目录", "数据代理", "GET", "/api/akshare/functions", "/api/akshare/functions", "core", 8),
-    ProbeSpec("tushare_catalog", "Tushare API 目录", "数据代理", "GET", "/api/tushare/apis", "/api/tushare/apis", "core", 8),
+    ProbeSpec("mx_skills", "妙想选股目录（过渡）", "妙想选股", "GET", "/api/mx/skills", "/api/mx/skills", "core", 5),
     ProbeSpec("canslim_status", "CANSLIM 计算状态", "CANSLIM", "GET", "/api/canslim/status", "/api/canslim/status", "core", 5),
     ProbeSpec("canslim_progress", "CANSLIM 扫描进度", "CANSLIM", "GET", "/api/canslim/progress", "/api/canslim/progress", "core", 5),
     ProbeSpec("canslim_dates", "CANSLIM 缓存日期", "CANSLIM", "GET", "/api/canslim/dates", "/api/canslim/dates", "core", 5),
@@ -56,14 +54,13 @@ _CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 
 GROUP_LABELS = {
     "system": "系统",
-    "data-proxy": "数据代理",
     "canslim": "CANSLIM",
     "smallcap": "小市值",
     "global-news": "全球资讯",
     "industry-chain": "产业链",
     "market-calendar": "市场日历",
     "money-flow": "资金流",
-    "妙想 Skills": "妙想 Skills",
+    "legacy-miaoxiang": "妙想选股（过渡）",
     "news": "新闻",
     "sectors": "板块",
     "trend-analysis": "趋势分析",
@@ -72,10 +69,6 @@ GROUP_LABELS = {
 ROUTE_LABELS = {
     "GET /": "API 根路径",
     "GET /health": "后端健康检查",
-    "GET /api/akshare/functions": "AkShare 函数目录",
-    "POST /api/akshare/call": "AkShare 数据代理",
-    "GET /api/tushare/apis": "Tushare API 目录",
-    "POST /api/tushare/call": "Tushare 数据代理",
     "GET /api/canslim/screen": "CANSLIM 全市场扫描",
     "GET /api/canslim/progress": "CANSLIM 扫描进度",
     "GET /api/canslim/status": "CANSLIM 计算状态",
@@ -91,7 +84,8 @@ ROUTE_LABELS = {
     "GET /api/money-flow/analysis": "资金流向综合分析",
     "GET /api/money-flow/realtime": "实时分钟资金流",
     "GET /api/money-flow/daily": "日级资金流向",
-    "GET /api/mx/skills": "妙想技能目录",
+    "GET /api/mx/skills": "妙想选股目录（过渡）",
+    "POST /api/mx/screener": "智能选股（妙想过渡）",
     "GET /api/news/search": "个股新闻搜索",
     "GET /api/sectors/overview": "板块 ETF 总览",
     "GET /api/trend-analysis/stocks": "趋势股池",
@@ -101,24 +95,6 @@ ROUTE_LABELS = {
     "GET /api/smallcap/progress": "小市值扫描进度",
     "POST /api/smallcap/refresh": "小市值强制刷新",
 }
-
-MX_POST_LABELS = {
-    "/api/mx/hotspot": "股市热点发现",
-    "/api/mx/screener": "智能选股",
-    "/api/mx/finance-data": "金融数据查询",
-    "/api/mx/finance-search": "金融资讯搜索",
-    "/api/mx/macro-data": "宏观经济数据",
-    "/api/mx/stock-diagnosis": "个股诊断",
-    "/api/mx/fund-diagnosis": "基金诊断",
-    "/api/mx/financial-assistant": "金融问答",
-    "/api/mx/industry-report": "行业研究报告",
-    "/api/mx/topic-report": "主题研究报告",
-    "/api/mx/earnings-review": "财报分析",
-    "/api/mx/comparable-company": "可比公司分析",
-    "/api/mx/initiation-report": "首次覆盖/深度研报",
-    "/api/mx/industry-tracker": "行业/个股追踪",
-}
-
 
 def _short_text(value: Any, limit: int = 180) -> str:
     text = " ".join(str(value or "").split())
@@ -268,8 +244,6 @@ def _route_description(route: APIRoute) -> str:
 def _route_label(key: str, method: str, path: str, route: APIRoute) -> str:
     if key in ROUTE_LABELS:
         return ROUTE_LABELS[key]
-    if method == "POST" and path in MX_POST_LABELS:
-        return MX_POST_LABELS[path]
     summary = getattr(route, "summary", None)
     if summary and summary not in {route.name, route.endpoint.__name__}:
         return _short_text(summary, 60)

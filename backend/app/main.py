@@ -1,11 +1,7 @@
-import os
-from pathlib import Path
-
-from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.akshare_proxy import router as data_router
+from app.config import get_settings
 from app.api.canslim import router as canslim_router
 from app.api.market_calendar import router as market_cal_router
 from app.api.money_flow import router as money_flow_router
@@ -19,27 +15,19 @@ from app.api.smallcap import router as smallcap_router
 from app.api.monitor import router as monitor_router
 from app.monitoring import install_request_monitor
 
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
-
 app = FastAPI(title="Dovish API", version="0.1.0")
 
-# CORS — 从 .env 的 CORS_ORIGINS 读取（逗号分隔），没有则放行所有
-_cors_raw = os.getenv("CORS_ORIGINS")
-if _cors_raw:
-    _cors_origins = [o.strip() for o in _cors_raw.split(",") if o.strip()]
-else:
-    _cors_origins = ["*"]
+_settings = get_settings()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_cors_origins,
+    allow_origins=list(_settings.cors_origins),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 install_request_monitor(app)
 
-app.include_router(data_router)
 app.include_router(canslim_router)
 app.include_router(market_cal_router)
 app.include_router(money_flow_router)

@@ -12,7 +12,6 @@ Tushare 数据客户端 — 统一封装层
     df = ts_client.daily(ts_code="600519.SH", start_date="20250101", end_date="20250613")
 """
 
-import os
 import time
 import random
 import logging
@@ -22,12 +21,10 @@ from datetime import datetime, timedelta
 
 import pandas as pd
 import tushare as ts
-from dotenv import load_dotenv
+
+from app.config import get_settings
 
 logger = logging.getLogger(__name__)
-
-# 加载环境变量（兼容直接调用和 FastAPI 启动两种场景）
-load_dotenv(os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env"))
 
 # ── 交易所后缀映射 ──────────────────────────
 # 上交所: 600, 601, 603, 605, 688(科创板)
@@ -76,7 +73,8 @@ class TushareClient:
     """Tushare 数据客户端封装"""
 
     def __init__(self, token: Optional[str] = None):
-        self.token = token or os.getenv("TUSHARE_TOKEN")
+        settings = get_settings()
+        self.token = token or settings.tushare_token
         if not self.token:
             raise ValueError(
                 "TUSHARE_TOKEN 未设置！请配置在 .env 中或传到构造函数。 "
@@ -85,14 +83,14 @@ class TushareClient:
         ts.set_token(self.token)
         self.pro = ts.pro_api()
 
-        # ── 限速器（tushare 限制 500次/分钟，设定上限 480次/分钟） ──
+        # ── 令牌桶限速器：额度由本机配置决定，默认 480 次/分钟 ──
         self._lock = threading.Lock()
-        # 预填 470 个时间戳，避免冷启动瞬间打满限频
+        self._rate_limit = settings.tushare_rate_limit_per_minute
+        self._rate_window = 60
         now = time.time()
-        interval = 60.0 / 480  # ~0.125s 一个间隔
-        self._call_timestamps = [now - 60 + i * interval for i in range(470)]
-        self._rate_limit = 480  # 每分钟最多 480 次
-        self._rate_window = 60  # 窗口 60 秒
+        interval = self._rate_window / self._rate_limit
+        burst_size = max(0, self._rate_limit - 10)
+        self._call_timestamps = [now - 60 + i * interval for i in range(burst_size)]
 
         # ── 内存缓存（同一进程内避免重复请求） ──
         self._mem_cache: dict = {}
@@ -100,7 +98,7 @@ class TushareClient:
 
         # 请求计数器，用于调试
         self._call_count = 0
-        logger.info(f"TushareClient 初始化完成 (token: {self.token[:8]}...)")
+        logger.info("TushareClient 初始化完成 (rate_limit=%s/min)", self._rate_limit)
 
     def wait_for_rate_limit(self):
         """公开限速方法，供直接调用 ts.pro 的代码使用"""
@@ -257,7 +255,7 @@ class TushareClient:
 
     def stock_daily_batch_spot(self, trade_date: str = "") -> Optional[pd.DataFrame]:
         """
-        获取全市场 A 股某交易日的基础面数据（类似 akshare 的 stock_zh_a_spot_em）。
+        获取全市场 A 股某交易日的基础面数据。
         实际调用 daily_basic，但按 trade_date 取全市场。
         """
         return self._safe_call("daily_basic", trade_date=trade_date or datetime.now().strftime("%Y%m%d"))
