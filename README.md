@@ -9,7 +9,7 @@ Dovish 是一个由 Next.js 前端和 FastAPI 后端组成的 A 股量化分析�
 - 新机器部署：阅读 [docs/SETUP.md](docs/SETUP.md)。
 - 浏览全部目录：打开 `docs/项目目录.html`。该页面由 `tools/build_project_catalog.py` 根据当前文件生成。
 - 查看整理记录：阅读 `docs/整理记录-20261224.md`。
-- 参与后端/数据开发：先阅读 [docs/development/README.md](docs/development/README.md)，其中包含本地 PostgreSQL、数据契约、配置项与 Tushare 权限矩阵。
+- 参与后端/数据开发：先阅读 [docs/开发文档.md](docs/开发文档.md)，其中统一包含本地 PostgreSQL、数据契约、配置项、Tushare 权限矩阵与清理记录。
 
 ## 目录职责
 
@@ -26,9 +26,9 @@ Dovish 是一个由 Next.js 前端和 FastAPI 后端组成的 A 股量化分析�
 ## 数据与配置边界
 
 - **Tushare 是核心数据源**。AkShare 运行代码、降级分支、依赖和路由已经移除。
-- `/leaders` 使用的妙想选股 `/api/mx/screener` 仍作为过渡能力保留；资金流、全球快讯、产业链、日内效应等仍被页面使用的东财/同花顺代码也暂时保留，统一登记在 [docs/development/step1-cleanup.md](docs/development/step1-cleanup.md)。
+- `/leaders` 使用的妙想选股 `/api/mx/screener` 仍作为过渡能力保留；资金流、全球快讯、产业链、日内效应等仍被页面使用的东财/同花顺代码也暂时保留，统一登记在 [docs/开发文档.md](docs/开发文档.md)。
 - 新数据层采用 PostgreSQL；旧 `backend/data/cache/` 与 `data/cache/` JSON 缓存只做兼容，不再新增依赖。
-- 本地 PostgreSQL 使用根目录 `compose.yaml`，默认仅绑定 `127.0.0.1:5432`；配置变量见 [docs/development/configuration.md](docs/development/configuration.md)。
+- 本地 PostgreSQL 使用根目录 `compose.yaml`，默认仅绑定 `127.0.0.1:5432`；配置变量见 [docs/开发文档.md](docs/开发文档.md)。
 - 东方财富 Cookie 位于 `backend/data/private/eastmoney_cookies.txt`，已被忽略，不应提交或外传。
 - `backend/app/api/industry_chain.py` 与 `tools/ths_industries.py` 不再保存硬编码 Cookie，使用同花顺相关功能前需设置环境变量 `THS_COOKIE`。
 - 妙想选股过渡脚本不再内置默认 Key，只从 `EM_API_KEY` 环境变量读取；缺失时明确返回不可用。
