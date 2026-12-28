@@ -31,5 +31,6 @@
 
 - 尚未创建业务表与 Alembic migration；下一步先实现 P0 主数据/日线 schema。
 - 尚未把现有页面 API 迁移到 Repository；它们继续使用旧 JSON 缓存。
-- Docker CLI 已安装，但检查时 Docker Desktop 引擎未运行；compose.yaml 已准备，需启动 Docker Desktop 后执行 docker compose up -d postgres。
+- 本地 Docker Desktop 已修复并处于 running 状态；`dovish-postgres` 使用 PostgreSQL 17.12，容器状态 healthy，`scripts/check_postgres.py` 连接验证通过。
+- 当前网络访问 Docker Hub 不稳定，所以 compose.yaml 使用 AWS ECR Public 托管的官方 Docker Library 镜像 `public.ecr.aws/docker/library/postgres:17-alpine`。
 - 云机 2C2G 暂不作为开发数据库环境；应先在本机完成 schema、迁移和测试，再制作精简镜像上云。

@@ -2,7 +2,8 @@ name: dovish
 
 services:
   postgres:
-    image: postgres:17-alpine
+    # Official Docker Library image mirrored by AWS ECR Public; more stable from this network.
+    image: public.ecr.aws/docker/library/postgres:17-alpine
     container_name: dovish-postgres
     restart: unless-stopped
     environment:
