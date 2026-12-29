@@ -7,6 +7,10 @@ echo ========================================
 echo   Dovish Quant System
 echo ========================================
 echo.
+echo [0/3] Ensuring cloud PostgreSQL tunnel ...
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\ensure_cloud_db_tunnel.ps1"
+if errorlevel 1 echo     [WARN] Cloud database tunnel failed to start.
+echo.
 echo [1/3] Starting Backend (uvicorn) ...
 start "Dovish-Backend" cmd /c "cd /d "%~dp0backend" && ".venv\Scripts\python.exe" -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
 echo     Backend starting on port 8000
