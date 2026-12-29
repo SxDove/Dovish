@@ -32,8 +32,8 @@ from typing import Optional, Dict, List, Any
 import numpy as np
 import pandas as pd
 
-from app.tushare_client import get_client
-from app.cache import get_cache, set_cache
+from app.data_sources.tushare.client import get_client
+from app.core.cache import get_cache, set_cache
 
 logger = logging.getLogger(__name__)
 

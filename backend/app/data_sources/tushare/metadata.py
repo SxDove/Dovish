@@ -14,7 +14,7 @@ from typing import Any, Iterable
 
 import pandas as pd
 
-from app.tushare_client import get_client
+from app.data_sources.tushare.client import get_client
 
 STOCK_STATUSES = ("L", "D", "P")
 FUND_MARKETS = ("E",)

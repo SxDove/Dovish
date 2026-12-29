@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend", ".env"))
 
 import numpy as np
-from app.services.smallcap import wufu_momentum, gugu_angle, _pct_rank_scores, smallcap_screen
+from app.legacy.services.smallcap import wufu_momentum, gugu_angle, _pct_rank_scores, smallcap_screen
 
 RAD = 57.2958
 

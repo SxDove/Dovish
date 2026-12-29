@@ -9,7 +9,7 @@ sys.path.insert(0, str(BACKEND_ROOT))
 
 from sqlalchemy import text  # noqa: E402
 
-from app.config import get_settings  # noqa: E402
+from app.core.config import get_settings  # noqa: E402
 from app.db.session import engine  # noqa: E402
 
 

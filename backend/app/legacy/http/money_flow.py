@@ -12,10 +12,11 @@ import requests
 from fastapi import APIRouter, Query
 
 # 导入同花顺 K线客户端
-from app.services.ths_kline import get_ths_client, PERIOD_DAILY
+from app.data_sources.legacy.ths_kline import get_ths_client, PERIOD_DAILY
 
 # 导入缓存工具
-from app.cache import get_cache, set_cache
+from app.core.cache import get_cache, set_cache
+from app.core.paths import PRIVATE_DIR
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/money-flow", tags=["money-flow"])
@@ -37,9 +38,7 @@ EM_MIN_INTERVAL = 1.0
 _em_last_call = [0.0]
 
 # ── 东财 cookies 加载 ──────────────────────────────────────
-COOKIES_FILE = os.path.join(
-    os.path.dirname(__file__), "..", "..", "data", "private", "eastmoney_cookies.txt"
-)
+COOKIES_FILE = os.fspath(PRIVATE_DIR / "eastmoney_cookies.txt")
 EM_COOKIES = {}
 
 def load_cookies():
@@ -522,7 +521,7 @@ def get_money_flow_analysis(
         
         # 如果请求强制刷新，清除该股票的缓存
         if refresh == 1:
-            from app.cache import clear_cache
+            from app.core.cache import clear_cache
             clear_cache(f"money_flow_daily_{code}")
             clear_cache(f"money_flow_minute_{code}")
             logger.info(f"已清除资金流缓存: {code}")

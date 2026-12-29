@@ -10,7 +10,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.routing import APIRoute
 import httpx
 
-from app.monitoring import iso_now, request_snapshots, uptime_seconds
+from app.core.monitoring import iso_now, request_snapshots, uptime_seconds
 
 router = APIRouter(prefix="/api/monitor", tags=["monitor"])
 

@@ -8,7 +8,7 @@ from typing import Iterable
 from app.data_sources.tushare.metadata import MetadataBatch, TushareMetadataSource
 from app.db.session import SessionLocal
 from app.models.metadata import IngestionRun
-from app.repositories.metadata import SqlMetadataWriter
+from app.repositories.metadata_writer import SqlMetadataWriter
 
 
 @dataclass(frozen=True)

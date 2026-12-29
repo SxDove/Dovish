@@ -32,10 +32,10 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-from app.tushare_client import get_client, _normalize_tscode, _strip_tscode
+from app.data_sources.tushare.client import get_client, _normalize_tscode, _strip_tscode
+from app.core.paths import CACHE_DIR
 
 # ─── 缓存 ─────────────────────────────────
-CACHE_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "cache"
 CACHE_TTL = 86400 * 3  # 3 天（按日期缓存，同一天不重算）
 
 
@@ -192,7 +192,7 @@ def start_background_compute(date_str: str = None) -> dict:
 def _get_prev_trade_date(date_str: str) -> Optional[str]:
     """获取指定日期的上一个交易日"""
     try:
-        from app.tushare_client import get_client as _get_ts
+        from app.data_sources.tushare.client import get_client as _get_ts
         tc = _get_ts()
         start = (datetime.strptime(date_str, "%Y%m%d") - timedelta(days=10)).strftime("%Y%m%d")
         cal = tc.trade_cal(start_date=start, end_date=date_str)
@@ -316,7 +316,7 @@ def _filter_dataframe(df: pd.DataFrame) -> pd.DataFrame:
 def _calc_rps_for_stock(ts_code: str) -> Optional[Tuple[str, float]]:
     """计算单只股票的 250 日涨幅，返回 (code, return)"""
     try:
-        from app.tushare_client import get_client
+        from app.data_sources.tushare.client import get_client
         tc = get_client()
         end = datetime.now()
         start = end - timedelta(days=380)
@@ -381,7 +381,7 @@ def _batch_calc_rps_fast(codes: List[str]) -> Dict[str, float]:
 
     API 次数: 4 次（全市场快照，比逐只 1700 次快几百倍）
     """
-    from app.tushare_client import get_client as _get_ts
+    from app.data_sources.tushare.client import get_client as _get_ts
     tc = _get_ts()
 
     latest = tc.latest_trade_date()
@@ -455,7 +455,7 @@ def _compute_near_high_from_rps(codes: List[str], window: int) -> Dict[str, floa
     从 RPS 已缓存的数据中提取 near_high_ratio（零额外API）。
     RPS 的 daily 数据在 tushare_client 内存缓存中，直接读取。
     """
-    from app.tushare_client import get_client as _get_ts
+    from app.data_sources.tushare.client import get_client as _get_ts
     tc = _get_ts()
     result = {}
     end = datetime.now()
@@ -706,7 +706,7 @@ def _calc_sector_rankings(trade_date: str) -> Dict:
     新增调用：交易日历(1次) + daily(4次) ≈ 1-2秒
     """
     try:
-        from app.tushare_client import get_client as _get_ts
+        from app.data_sources.tushare.client import get_client as _get_ts
         tc = _get_ts()
 
         # 获取交易日历，确定5/10/20个交易日前日期
@@ -1042,7 +1042,7 @@ def _is_after_market_close() -> bool:
 
 def _market_today_str() -> str:
     """返回"市场今天"的日期：交易日下午15点后=今天，其他=最近交易日"""
-    from app.tushare_client import get_client as _get_ts
+    from app.data_sources.tushare.client import get_client as _get_ts
     try:
         if _is_after_market_close():
             return datetime.now().strftime("%Y%m%d")
@@ -1427,7 +1427,7 @@ def _compute_canslim(date_str: str) -> dict:
     cache_file.parent.mkdir(parents=True, exist_ok=True)
     with open(cache_file, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2, default=str)
-    from app.cache import cleanup_expired
+    from app.core.cache import cleanup_expired
     cleanup_expired(ttl_overrides={"canslim_": 86400 * 3})
 
     logger.info(f"CANSLIM 完成: {len(high_score_stocks)}只通过(≥5分), 耗时{elapsed}s")

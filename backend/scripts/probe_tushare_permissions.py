@@ -3,7 +3,7 @@
 Usage (from repository root):
     backend/.venv/Scripts/python.exe backend/scripts/probe_tushare_permissions.py
 
-The token is read through app.config and is never printed.
+The token is read through app.core.config and is never printed.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ sys.path.insert(0, str(BACKEND_ROOT))
 
 import tushare as ts  # noqa: E402
 
-from app.config import get_settings  # noqa: E402
+from app.core.config import get_settings  # noqa: E402
 
 
 def classify_error(message: str) -> str:

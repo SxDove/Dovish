@@ -10,7 +10,8 @@ import logging
 import time
 from fastapi import APIRouter
 
-from app.services.canslim import canslim_screen, get_progress, list_cache_dates, get_computation_status
+from app.core.paths import CACHE_DIR
+from app.legacy.services.canslim import canslim_screen, get_progress, list_cache_dates, get_computation_status
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/canslim", tags=["canslim"])
@@ -47,7 +48,7 @@ def get_scan_status():
 @router.get("/sectors")
 def get_sector_rankings():
     """返回 5/10/20 日板块涨幅排名"""
-    from app.services.canslim import _market_today_str, _calc_sector_rankings
+    from app.legacy.services.canslim import _market_today_str, _calc_sector_rankings
     today = _market_today_str()
     data = _calc_sector_rankings(today)
     return data
@@ -66,10 +67,9 @@ def get_cache_dates():
 def lookup_stock(code: str):
     """查询单只股票的 CANSLIM 评分（从缓存中查找，缓存无则实时计算）"""
     import json
-    from pathlib import Path
     from datetime import datetime, timedelta
 
-    cache_dir = Path(__file__).resolve().parent.parent.parent / "data" / "cache"
+    cache_dir = CACHE_DIR
     for i in range(3):
         d = (datetime.now() - timedelta(days=i)).strftime("%Y%m%d")
         f = cache_dir / f"canslim_{d}.json"
@@ -86,7 +86,7 @@ def lookup_stock(code: str):
                     if need_refresh:
                         logger.info(f"缓存中 {code} 财务数据缺失，重新获取财务数据")
                         try:
-                            from app.services.canslim import _fetch_financial_single, _fetch_chart_single, _calc_score
+                            from app.legacy.services.canslim import _fetch_financial_single, _fetch_chart_single, _calc_score
                             # 只重取财务数据
                             fin = _fetch_financial_single(code)[1]
                             if fin.get("np_cut_yoy") is not None or fin.get("roe") is not None:
@@ -122,7 +122,7 @@ def lookup_stock(code: str):
                             logger.warning(f"缓存 {code} 财务数据刷新失败: {e}")
                     # 缓存有数据但可能缺动量，补一下
                     try:
-                        from app.services.canslim import _fetch_chart_single
+                        from app.legacy.services.canslim import _fetch_chart_single
                         _chart = _fetch_chart_single(code)[1]
                         _mom = _chart.get("momentum_score", 0)
                         if _mom != 0:
@@ -141,10 +141,10 @@ def lookup_stock(code: str):
     # 实时计算单只
     t0 = time.time()
     try:
-        from app.services.canslim import (_batch_calc_rps_fast, _fetch_financial_single,
+        from app.legacy.services.canslim import (_batch_calc_rps_fast, _fetch_financial_single,
                                           _fetch_chart_single, _check_market_trend, _calc_score,
                                           MIN_MARKET_CAP, MAX_MARKET_CAP)
-        from app.tushare_client import get_client
+        from app.data_sources.tushare.client import get_client
         import numpy as np
 
         ts = get_client()
@@ -166,7 +166,7 @@ def lookup_stock(code: str):
         trade_date = ts.latest_trade_date()
         df_basic = ts.daily_basic(trade_date=trade_date)
         if df_basic is None or df_basic.empty:
-            from app.services.canslim import _get_prev_trade_date
+            from app.legacy.services.canslim import _get_prev_trade_date
             prev = _get_prev_trade_date(trade_date)
             if prev:
                 trade_date = prev

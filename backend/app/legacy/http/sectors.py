@@ -11,17 +11,16 @@ import json
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
-from pathlib import Path
 
 import numpy as np
 from fastapi import APIRouter
 
-from app.tushare_client import get_client
+from app.core.paths import CACHE_DIR
+from app.data_sources.tushare.client import get_client
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/sectors", tags=["sectors"])
 
-CACHE_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "cache"
 CACHE_PREFIX = "etf_sectors_"
 
 # ═══════════════════════════════════════════════

@@ -15,8 +15,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import numpy as np
 from fastapi import APIRouter, Query
 
-from app.services.canslim import canslim_screen, _market_today_str, _calc_sector_rankings
-from app.tushare_client import get_client
+from app.core.paths import CACHE_DIR
+from app.legacy.services.canslim import canslim_screen, _market_today_str, _calc_sector_rankings
+from app.data_sources.tushare.client import get_client
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/trend-analysis", tags=["trend-analysis"])
@@ -525,7 +526,7 @@ def _fill_momentum(details, code):
     i_dim = details.get("I", {})
     if i_dim.get("momentum_score") is None or i_dim.get("momentum_score", 0) == 0:
         try:
-            from app.services.canslim import _fetch_chart_single
+            from app.legacy.services.canslim import _fetch_chart_single
             chart = _fetch_chart_single(code)[1]
             mom_score = chart.get("momentum_score", 0)
             if mom_score != 0:
@@ -602,7 +603,6 @@ def _refresh_g_dimension(details: dict, industry: str):
 def _get_canslim_detail(code):
     """从 CANSLIM 缓存中查找指定股票（优先全量缓存，没有则实时查）"""
     import json
-    from pathlib import Path
 
     # 先查当前 canslim_screen 缓存（最快）
     result = canslim_screen()
@@ -620,7 +620,7 @@ def _get_canslim_detail(code):
             }
 
     # 不在当日池子里 → 翻最近3天缓存文件（可能之前入选过）
-    cache_dir = Path(__file__).resolve().parent.parent.parent / "data" / "cache"
+    cache_dir = CACHE_DIR
     for i in range(3):
         d = (datetime.now() - timedelta(days=i)).strftime("%Y%m%d")
         f = cache_dir / f"canslim_{d}.json"
@@ -642,7 +642,7 @@ def _get_canslim_detail(code):
 
     # 缓存里都没有 → 用 lookup 接口实时查
     try:
-        from app.api.canslim import lookup_stock
+        from app.legacy.http.canslim import lookup_stock
         lr = lookup_stock(code)
         if lr.get("found") and lr.get("stock"):
             st = lr["stock"]
@@ -674,14 +674,13 @@ def _enrich_L_dimension(details, code, industry):
         return
     try:
         import json
-        from pathlib import Path
         from datetime import datetime, timedelta
-        from app.tushare_client import get_client
+        from app.data_sources.tushare.client import get_client
 
         my_rps = details.get("RPS", 50)
 
         # 先翻缓存：找同行业且有RPS的股票
-        cache_dir = Path(__file__).resolve().parent.parent.parent / "data" / "cache"
+        cache_dir = CACHE_DIR
         peers = []
         for i in range(3):
             d = (datetime.now() - timedelta(days=i)).strftime("%Y%m%d")
@@ -702,7 +701,7 @@ def _enrich_L_dimension(details, code, industry):
                 industry_codes = df_basic[df_basic["industry"] == industry]["ts_code"].tolist()
                 stripped = [c[:6] for c in industry_codes if len(c) >= 6]
                 if stripped:
-                    from app.services.canslim import _batch_calc_rps_fast
+                    from app.legacy.services.canslim import _batch_calc_rps_fast
                     rps_map = _batch_calc_rps_fast(stripped)
                     # rps_map 返回的是原始加权收益，需转百分位
                     vals = np.array(list(rps_map.values()))
@@ -1149,7 +1148,7 @@ def _evaluate_all_combos(L, P):
 #  Endpoint 3: 板块轮动股池
 # ═══════════════════════════════════════════════
 
-_SECTOR_POOL_CACHE_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "cache"
+_SECTOR_POOL_CACHE_DIR = CACHE_DIR
 
 # 板块轮动股池筛选逻辑版本：改筛选条件(市值/换手/斜率/删除等)时 +1，
 # 旧缓存自动作废重算，不用手动删缓存文件
@@ -1365,7 +1364,7 @@ def _compute_sector_pool(target_date: str) -> dict:
 def _get_prev_trade_date(trade_date: str) -> str | None:
     """获取 trade_date 的前一个交易日（用于盘前/数据缺失时回退）"""
     try:
-        from app.tushare_client import get_client as _ts
+        from app.data_sources.tushare.client import get_client as _ts
         tc = _ts()
         start = (datetime.strptime(trade_date, "%Y%m%d") - timedelta(days=10)).strftime("%Y%m%d")
         cal = tc.trade_cal(start_date=start, end_date=trade_date)

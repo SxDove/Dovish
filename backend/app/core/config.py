@@ -12,7 +12,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-BACKEND_ROOT = Path(__file__).resolve().parent.parent
+from app.core.paths import BACKEND_ROOT
 
 
 @dataclass(frozen=True)

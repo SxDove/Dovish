@@ -11,7 +11,7 @@ sys.path.insert(0, r"c:\Users\86134\Desktop\Dovish\backend")
 from pathlib import Path
 import pandas as pd
 import numpy as np
-from app.tushare_client import ts_client
+from app.data_sources.tushare.client import ts_client
 
 HERE = Path(__file__).resolve().parent
 START, END = "20230821", "20260819"

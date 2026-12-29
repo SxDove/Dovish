@@ -8,7 +8,7 @@ Tushare 数据客户端 — 统一封装层
 - 统一缓存支持
 
 使用方式：
-    from app.tushare_client import ts_client
+    from app.data_sources.tushare.client import ts_client
     df = ts_client.daily(ts_code="600519.SH", start_date="20250101", end_date="20250613")
 """
 
@@ -22,7 +22,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 import tushare as ts
 
-from app.config import get_settings
+from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 

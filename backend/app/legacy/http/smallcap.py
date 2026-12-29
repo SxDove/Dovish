@@ -10,7 +10,7 @@ import logging
 
 from fastapi import APIRouter
 
-from app.services.smallcap import smallcap_screen, get_progress
+from app.legacy.services.smallcap import smallcap_screen, get_progress
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/smallcap", tags=["smallcap"])

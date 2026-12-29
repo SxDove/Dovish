@@ -6,20 +6,20 @@ were removed during the step-1 data-source cleanup.
 
 import importlib.util
 import sys
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from app.core.paths import MIAOXIANG_DIR, MX_SCREENER_DATA_DIR
+
 router = APIRouter(prefix="/api/mx", tags=["legacy-miaoxiang"])
 
-MX_SKILLS_DIR = Path(__file__).resolve().parent.parent / "mx_skills"
-DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "mx_screener"
+DATA_DIR = MX_SCREENER_DATA_DIR
 
 
 def _import_screener():
-    script_path = MX_SKILLS_DIR / "mx-stocks-screener" / "scripts" / "get_data.py"
+    script_path = MIAOXIANG_DIR / "mx-stocks-screener" / "scripts" / "get_data.py"
     if not script_path.exists():
         raise HTTPException(status_code=404, detail="Miaoxiang screener script not found")
     module_name = "mx_skill_stocks_screener_get_data"

@@ -16,11 +16,11 @@ GET /api/market-calendar?month=YYYYMM&force=0
 import json
 import logging
 from datetime import date, datetime, timedelta
-from pathlib import Path
 
 from fastapi import APIRouter
 
-from app.tushare_client import get_client
+from app.core.paths import CACHE_DIR
+from app.data_sources.tushare.client import get_client
 
 try:
     import pandas as pd
@@ -29,8 +29,6 @@ except Exception:
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["market-calendar"])
-
-CACHE_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "cache"
 
 # chinese_calendar 可选依赖：装不上时只降级为交易日历，不阻塞功能
 try:
@@ -275,7 +273,7 @@ def weekly_effect(years: int = 5, months: int = 0, index: str = "000001.SH", for
 #  过渡数据源：同花顺 d.10jqka.com.cn（后续评估迁移到 Tushare 分钟行情）
 # ═══════════════════════════════════════════════
 
-from app.services.ths_kline import ths_client, PERIOD_M5, PERIOD_DAILY
+from app.data_sources.legacy.ths_kline import ths_client, PERIOD_M5, PERIOD_DAILY
 
 
 def _is_intraday_complete(rows, day):

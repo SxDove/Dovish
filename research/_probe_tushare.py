@@ -7,7 +7,7 @@ sys.path.insert(0, r'C:\Users\86134\Desktop\Dovish\backend')
 import sys
 sys.stdout.reconfigure(encoding='utf-8')
 
-from app.tushare_client import get_client
+from app.data_sources.tushare.client import get_client
 c = get_client()
 
 # 1) 指数日线 (应该可用)

@@ -12,7 +12,7 @@ import urllib.request, re, sys, json, threading
 from concurrent.futures import ThreadPoolExecutor
 from fastapi import APIRouter, HTTPException
 
-from app.config import get_settings
+from app.core.config import get_settings
 
 router = APIRouter(prefix="/api/industry-chain", tags=["industry-chain"])
 
@@ -334,8 +334,8 @@ def _fetch_theme_etf_trend():
             return _theme_cache["data"]
 
     try:
-        from app.api.sectors import _fetch_one
-        from app.tushare_client import get_client
+        from app.legacy.http.sectors import _fetch_one
+        from app.data_sources.tushare.client import get_client
         ts = get_client()
     except Exception:
         return {}, {}

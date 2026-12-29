@@ -10,9 +10,9 @@ import time
 import logging
 from pathlib import Path
 
-logger = logging.getLogger(__name__)
+from app.core.paths import CACHE_DIR
 
-CACHE_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "cache"
+logger = logging.getLogger(__name__)
 
 # 默认 TTL（秒）
 DEFAULT_TTL = {
