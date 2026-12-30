@@ -5,28 +5,20 @@ transactional orchestration belongs to services.ingestion.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timezone
 from typing import Any, Iterable
 
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.models.metadata import Instrument, TradeCalendar
+from app.repositories._upsert import UpsertResult, utcnow
 
 
 UPSERT_CHUNK_SIZE = 500
 
 
-@dataclass(frozen=True)
-class UpsertResult:
-    received: int
-    written: int
-    chunks: int
-
-
-def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+def _utcnow():
+    return utcnow()
 
 
 class SqlMetadataWriter:

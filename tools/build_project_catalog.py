@@ -16,6 +16,7 @@ EXCLUDED_DIRS = {
     ".git", ".venv", "node_modules", ".next", "__pycache__", ".pytest_cache",
     ".ruff_cache", ".mypy_cache",
 }
+EXCLUDED_RELATIVE_DIRS = {"backend/data"}  # runtime caches, credentials and future raw snapshots
 SKIP_FILES = {".gitkeep", ".DS_Store", "Thumbs.db"}
 SENSITIVE_FILES = {".env", "eastmoney_cookies.txt"}
 COLLAPSED_DIRS = {"408导图资源", "408题库图片"}
@@ -85,7 +86,12 @@ def stats_for(path: Path) -> tuple[int, int]:
             return 0, 0
     files = size = 0
     for base, dirs, names in os.walk(path):
-        dirs[:] = [d for d in dirs if d not in EXCLUDED_DIRS]
+        kept = []
+        for d in dirs:
+            rel = (Path(base) / d).relative_to(ROOT).as_posix()
+            if d not in EXCLUDED_DIRS and not any(rel == item or rel.startswith(item + "/") for item in EXCLUDED_RELATIVE_DIRS):
+                kept.append(d)
+        dirs[:] = kept
         for name in names:
             if name in SKIP_FILES:
                 continue
@@ -118,6 +124,8 @@ def make_node(path: Path, rel: str) -> dict:
         entries.sort(key=lambda p: (not p.is_dir(), p.name.lower()))
         for child in entries:
             if child.is_dir() and child.name in EXCLUDED_DIRS:
+                continue
+            if child.is_dir() and any(f"{rel}/{child.name}" == item or f"{rel}/{child.name}".startswith(item + "/") for item in EXCLUDED_RELATIVE_DIRS):
                 continue
             if child.is_file() and child.name in SKIP_FILES:
                 continue

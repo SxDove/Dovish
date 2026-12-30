@@ -26,6 +26,7 @@ Dovish 是一个由 Next.js 前端和 FastAPI 后端组成的 A 股量化分析�
 ## 数据与配置边界
 
 - **Tushare 是核心数据源**。AkShare 运行代码、降级分支、依赖和路由已经移除。
+- **结构化数据主链路已切到云端 PostgreSQL**：`backend/scripts/sync_data.py` 负责元数据、全 A 股日线/复权/每日指标和三年财务数据的幂等增量同步；旧页面缓存仍处于迁移过渡期。
 - `/leaders` 使用的妙想选股 `/api/mx/screener` 仍作为过渡能力保留；资金流、全球快讯、产业链、日内效应等仍被页面使用的东财/同花顺代码也暂时保留，统一登记在 [docs/开发文档.md](docs/开发文档.md)。
 - 新数据层采用 PostgreSQL；旧 `backend/data/cache/` 与 `data/cache/` JSON 缓存只做兼容，不再新增依赖。
 - 本地 PostgreSQL 使用根目录 `compose.yaml`，默认仅绑定 `127.0.0.1:5432`；配置变量见 [docs/开发文档.md](docs/开发文档.md)。

@@ -7,14 +7,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
-import hashlib
-import json
-import math
 from typing import Any, Iterable
 
 import pandas as pd
 
 from app.data_sources.tushare.client import get_client
+from app.data_sources.tushare.normalization import clean_value as _clean
+from app.data_sources.tushare.normalization import parse_date as _parse_date
+from app.data_sources.tushare.normalization import source_hash as _source_hash
 
 STOCK_STATUSES = ("L", "D", "P")
 FUND_MARKETS = ("E",)
@@ -38,40 +38,6 @@ class MetadataBatch:
     records: list[dict[str, Any]]
     fetched_at: datetime
     request_params: dict[str, Any]
-
-
-def _clean(value: Any) -> Any:
-    if value is None:
-        return None
-    if isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
-        return None
-    try:
-        if pd.isna(value):
-            return None
-    except (TypeError, ValueError):
-        pass
-    if isinstance(value, pd.Timestamp):
-        return value.to_pydatetime()
-    item = getattr(value, "item", None)
-    return item() if callable(item) else value
-
-
-def _parse_date(value: Any) -> date | None:
-    clean = _clean(value)
-    if clean in (None, ""):
-        return None
-    text = str(clean).strip()
-    for fmt in ("%Y%m%d", "%Y-%m-%d"):
-        try:
-            return datetime.strptime(text, fmt).date()
-        except ValueError:
-            continue
-    raise ValueError(f"Unsupported date format from Tushare: {value!r}")
-
-
-def _source_hash(payload: dict[str, Any]) -> str:
-    encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
-    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
 def _exchange_for(ts_code: str) -> str:
