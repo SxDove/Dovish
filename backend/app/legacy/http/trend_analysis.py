@@ -33,12 +33,6 @@ _BG_LOCK = threading.Lock()
 _BG_TASKS: dict = {}  # key(如 "pool:20260904" / "analysis:600519") -> Thread
 
 
-def _is_bg_running(key: str) -> bool:
-    with _BG_LOCK:
-        t = _BG_TASKS.get(key)
-        return t is not None and t.is_alive()
-
-
 def _spawn_bg(key: str, fn, *args) -> bool:
     """启动后台任务；同 key 已在跑则不再启动。返回是否已有任务在跑(True=进行中/已启动)。"""
     with _BG_LOCK:
@@ -995,13 +989,6 @@ def _score_combo(core_list, edge_list):
     score = (core_met / core_total * 3 + edge_ratio * 1) / 4 * 100
     passed = core_pass and score >= 90
     return passed, round(score, 1), core_met, edge_met, core_total, edge_total
-
-
-def _check(v, threshold, is_bool=False):
-    """统一的 pass/fail 检测"""
-    if is_bool:
-        return bool(v)
-    return bool(v)
 
 
 def _evaluate_all_combos(L, P):

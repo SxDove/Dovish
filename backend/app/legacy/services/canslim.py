@@ -450,31 +450,6 @@ def _batch_calc_rps_fast(codes: List[str]) -> Dict[str, float]:
     return ret_map
 
 
-def _compute_near_high_from_rps(codes: List[str], window: int) -> Dict[str, float]:
-    """
-    从 RPS 已缓存的数据中提取 near_high_ratio（零额外API）。
-    RPS 的 daily 数据在 tushare_client 内存缓存中，直接读取。
-    """
-    from app.data_sources.tushare.client import get_client as _get_ts
-    tc = _get_ts()
-    result = {}
-    end = datetime.now()
-    start = end - timedelta(days=380)
-    for code in codes:
-        ts_code = _normalize_tscode(code)
-        # 命中内存缓存（RPS刚取过）
-        df = tc.daily(ts_code=ts_code,
-                       start_date=start.strftime("%Y%m%d"),
-                       end_date=end.strftime("%Y%m%d"))
-        if df is not None and len(df) >= window:
-            # 翻转为正序
-            close = df['close'].values.astype(float)[::-1]
-            high_52w = float(np.max(close[-window:]))
-            current = float(close[-1])
-            result[code] = current / high_52w if high_52w > 0 else 0
-    return result
-
-
 # ═══════════════════════════════════════════
 #  财务数据获取（并发）
 # ═══════════════════════════════════════════

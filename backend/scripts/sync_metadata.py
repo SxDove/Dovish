@@ -16,7 +16,7 @@ sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.db.session import SessionLocal  # noqa: E402
 from app.repositories.metadata_reader import SqlMetadataRepository  # noqa: E402
-from app.services.ingestion.metadata import MetadataIngestionService  # noqa: E402
+from app.services.ingestion import MetadataIngestionService  # noqa: E402
 
 
 def parse_date(value: str) -> date:

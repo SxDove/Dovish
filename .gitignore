@@ -59,12 +59,7 @@ backend/.venv/
 .mypy_cache/
 
 # Runtime data and private credentials
-backend/data/cache/*
-!backend/data/cache/.gitkeep
-backend/data/raw/
-backend/data/mx_screener/
-data/cache/
-backend/data/private/
+backend/data/
 **/eastmoney_cookies.txt
 *.tsbuildinfo
 

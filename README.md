@@ -16,7 +16,7 @@ Dovish 是一个由 Next.js 前端和 FastAPI 后端组成的 A 股量化分析�
 | 目录 | 职责 |
 | --- | --- |
 | `frontend/` | Next.js 16、React 19、TypeScript、ECharts 页面、系统监控台与应用内 API 路由 |
-| `backend/` | 分层 FastAPI 服务：`core` 基础设施、`data_sources` 数据源、`models/db` 表结构、`repositories` SQL 读写、`services` 编排、`agent/tools` 工具边界、`api` 薄路由；旧混写实现隔离在 `legacy` |
+| `backend/` | 分层 FastAPI 服务：`core` 基础设施、`data_sources` 数据源、`models/db` 表结构、`repositories` SQL 读写、`services` 编排、`api` 薄路由；旧混写实现隔离在 `legacy` |
 | `research/` | PTrade/聚宽策略、专题研究、回测脚本、导出报告与 API 摘录 |
 | `docs/` | 部署文档、架构图、速查资料、清理记录与可视化目录 |
 | `tools/` | 当前使用的因子校验与行业数据辅助脚本 |

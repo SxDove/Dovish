@@ -26,13 +26,13 @@ import pandas as pd
 import tushare as ts
 from dotenv import load_dotenv
 
-ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(ROOT / ".env")
+BACKEND_ROOT = Path(__file__).resolve().parents[2] / "backend"
+load_dotenv(BACKEND_ROOT / ".env")
 
 
 def _pro():
     tok = [l.split("=", 1)[1].strip()
-           for l in (ROOT / ".env").read_text(encoding="utf-8").splitlines()
+           for l in (BACKEND_ROOT / ".env").read_text(encoding="utf-8").splitlines()
            if l.startswith("TUSHARE_TOKEN=")][0]
     ts.set_token(tok)
     return ts.pro_api()

@@ -6,12 +6,18 @@
 用法：unset http_proxy https_proxy all_proxy && cd 斜率研究 && PYTHONIOENCODING=utf-8 ../../backend/.venv/Scripts/python compare_commodity.py
 """
 
-import sys
-sys.path.insert(0, r"c:\Users\86134\Desktop\Dovish\backend")
 from pathlib import Path
+import sys
+
 import pandas as pd
 import numpy as np
-from app.data_sources.tushare.client import ts_client
+
+BACKEND_ROOT = Path(__file__).resolve().parents[2] / "backend"
+sys.path.insert(0, str(BACKEND_ROOT))
+
+from app.data_sources.tushare.client import get_client  # noqa: E402
+
+ts_client = get_client()
 
 HERE = Path(__file__).resolve().parent
 START, END = "20230821", "20260819"
@@ -50,7 +56,7 @@ for code, name in TARGETS.items():
     d = load_ts(code)
     if d is None or len(d) < 50:
         print(f"✗ {code} {name}: 无数据（试 fund_daily 兜底）")
-        d2 = ts_client._safe_call("fund_daily", ts_code=code, start_date=START, end_date=END)
+        d2 = ts_client.fund_daily(ts_code=code, start_date=START, end_date=END)
         if d2 is not None and not d2.empty:
             d2 = d2[::-1].reset_index(drop=True)
             d2["date"] = pd.to_datetime(d2["trade_date"], format="%Y%m%d")

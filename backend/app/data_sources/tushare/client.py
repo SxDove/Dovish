@@ -8,15 +8,16 @@ Tushare 数据客户端 — 统一封装层
 - 统一缓存支持
 
 使用方式：
-    from app.data_sources.tushare.client import ts_client
-    df = ts_client.daily(ts_code="600519.SH", start_date="20250101", end_date="20250613")
+    from app.data_sources.tushare.client import get_client
+    client = get_client()
+    df = client.daily(ts_code="600519.SH", start_date="20250101", end_date="20250613")
 """
 
 import time
 import random
 import logging
 import threading
-from typing import Optional, List
+from typing import Optional
 from datetime import datetime, timedelta
 
 import pandas as pd
@@ -241,59 +242,6 @@ class TushareClient:
         return self._safe_call("fund_daily", ts_code=ts_code, trade_date=trade_date,
                                 start_date=start_date, end_date=end_date)
 
-    def batch_daily(self, codes: List[str], start_date: str, end_date: str) -> dict:
-        """
-        批量获取多只股票的日线行情。
-        返回 {code: DataFrame} 字典。
-        """
-        result = {}
-        for code in codes:
-            df = self.daily(ts_code=code, start_date=start_date, end_date=end_date)
-            if df is not None and not df.empty:
-                result[code] = df
-        return result
-
-    def stock_daily_batch_spot(self, trade_date: str = "") -> Optional[pd.DataFrame]:
-        """
-        获取全市场 A 股某交易日的基础面数据。
-        实际调用 daily_basic，但按 trade_date 取全市场。
-        """
-        return self._safe_call("daily_basic", trade_date=trade_date or datetime.now().strftime("%Y%m%d"))
-
-    # ═════════════════════════════════════════╗
-    #  财务数据                                  ║
-    # ═════════════════════════════════════════╝
-
-    def income(self, ts_code: str, start_date: str = "",
-               end_date: str = "", period: str = "") -> Optional[pd.DataFrame]:
-        """
-        利润表（季频）。
-        用于 C 维度：扣非净利润同比。
-        关键字段: np_cut（扣非净利润）
-        """
-        ts_code = _normalize_tscode(ts_code)
-        return self._safe_call("income", ts_code=ts_code,
-                                start_date=start_date, end_date=end_date,
-                                period=period)
-
-    def fina_indicator(self, ts_code: str, start_date: str = "",
-                       end_date: str = "", period: str = "") -> Optional[pd.DataFrame]:
-        """
-        财务指标数据。
-        用于 A 维度：roe（净资产收益率）
-        """
-        ts_code = _normalize_tscode(ts_code)
-        return self._safe_call("fina_indicator", ts_code=ts_code,
-                                start_date=start_date, end_date=end_date,
-                                period=period)
-
-    def fina_mainbz(self, ts_code: str, start_date: str = "",
-                    end_date: str = "") -> Optional[pd.DataFrame]:
-        """主营业务构成"""
-        ts_code = _normalize_tscode(ts_code)
-        return self._safe_call("fina_mainbz", ts_code=ts_code,
-                                start_date=start_date, end_date=end_date)
-
     # ═════════════════════════════════════════╗
     #  指数数据                                  ║
     # ═════════════════════════════════════════╝
@@ -308,64 +256,6 @@ class TushareClient:
         ts_code = _normalize_tscode(ts_code)
         return self._safe_call("index_daily", ts_code=ts_code,
                                 start_date=start_date, end_date=end_date)
-
-    # ═════════════════════════════════════════╗
-    #  新闻舆情                                  ║
-    # ═════════════════════════════════════════╝
-
-    def news(self, src: str = "", start_date: str = "", end_date: str = "",
-             limit: int = 10) -> Optional[pd.DataFrame]:
-        """
-        新闻快讯。
-        src: 数据源（如 "sina"），为空则默认
-        """
-        return self._safe_call("news", src=src, start_date=start_date,
-                                end_date=end_date, limit=limit)
-
-    def major_news(self, start_date: str = "", end_date: str = "",
-                   limit: int = 10) -> Optional[pd.DataFrame]:
-        """重大新闻"""
-        return self._safe_call("major_news", start_date=start_date,
-                                end_date=end_date, limit=limit)
-
-    # ═════════════════════════════════════════╗
-    #  港股 / 美股                               ║
-    # ═════════════════════════════════════════╝
-
-    def hk_daily(self, ts_code: str = "", start_date: str = "",
-                 end_date: str = "") -> Optional[pd.DataFrame]:
-        return self._safe_call("hk_daily", ts_code=ts_code,
-                                start_date=start_date, end_date=end_date)
-
-    def us_daily(self, ts_code: str = "", start_date: str = "",
-                 end_date: str = "") -> Optional[pd.DataFrame]:
-        return self._safe_call("us_daily", ts_code=ts_code,
-                                start_date=start_date, end_date=end_date)
-
-    # ═════════════════════════════════════════╗
-    #  宏观经济                                  ║
-    # ═════════════════════════════════════════╝
-
-    def shibor(self, start_date: str = "", end_date: str = "") -> Optional[pd.DataFrame]:
-        return self._safe_call("shibor", start_date=start_date, end_date=end_date)
-
-    def cn_gdp(self) -> Optional[pd.DataFrame]:
-        return self._safe_call("cn_gdp")
-
-    def cn_cpi(self, start_date: str = "", end_date: str = "") -> Optional[pd.DataFrame]:
-        return self._safe_call("cn_cpi", start_date=start_date, end_date=end_date)
-
-    # ═════════════════════════════════════════╗
-    #  板块 / 概念                                ║
-    # ═════════════════════════════════════════╝
-
-    def ths_index(self) -> Optional[pd.DataFrame]:
-        """同花顺概念板块列表"""
-        return self._safe_call("ths_index")
-
-    def ths_member(self, ts_code: str = "") -> Optional[pd.DataFrame]:
-        """同花顺概念板块成分股"""
-        return self._safe_call("ths_member", ts_code=ts_code)
 
     # ═════════════════════════════════════════╗
     #  工具方法                                  ║
@@ -400,10 +290,6 @@ class TushareClient:
                 return cal.iloc[0]["cal_date"]
         return today
 
-    @property
-    def call_count(self) -> int:
-        return self._call_count
-
 
 # ── 全局单例 ─────────────────────────────────
 _ts_client: Optional[TushareClient] = None
@@ -415,7 +301,3 @@ def get_client() -> TushareClient:
     if _ts_client is None:
         _ts_client = TushareClient()
     return _ts_client
-
-
-# 方便导入
-ts_client = get_client()

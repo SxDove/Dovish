@@ -8,9 +8,9 @@ Tushare 指数 PE/PB 能力探测
   3. PE/PB 历史有多长（最早交易日）
   4. 国外/海外指数有没有 PE/PB 数据
 
-用法（backend 目录）：
-  .venv\\Scripts\\python.exe scripts\\probe_index_pepb.py
-结果同时写入 scripts\\_probe_index_pepb_result.json
+用法（仓库根目录）：
+  backend/.venv/Scripts/python.exe research/指数估值/probe_index_pepb.py
+结果写入本脚本所在目录的 _probe_index_pepb_result.json。
 """
 import json
 import sys
@@ -25,7 +25,7 @@ from dotenv import load_dotenv
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-ROOT = Path(__file__).resolve().parent.parent          # backend/
+ROOT = Path(__file__).resolve().parents[2] / "backend"
 load_dotenv(ROOT / ".env")
 OUT = Path(__file__).resolve().parent / "_probe_index_pepb_result.json"
 
