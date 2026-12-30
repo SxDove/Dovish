@@ -11,6 +11,9 @@ Start-Process -FilePath $ssh -ArgumentList @(
     "-N",
     "-o", "BatchMode=yes",
     "-o", "ConnectTimeout=10",
+    "-o", "ServerAliveInterval=30",
+    "-o", "ServerAliveCountMax=3",
+    "-o", "ExitOnForwardFailure=yes",
     "dovish-cloud-db"
 ) -WindowStyle Hidden
 
