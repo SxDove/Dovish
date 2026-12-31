@@ -72,6 +72,14 @@ class SqlMarketRepository:
         stmt = select(DailyPrice.ts_code, DailyPrice.trade_date, DailyPrice.close_price_cny).where(DailyPrice.ts_code.in_(codes), DailyPrice.trade_date >= start_date, DailyPrice.trade_date <= end_date, DailyPrice.close_price_cny.is_not(None)).order_by(DailyPrice.ts_code, DailyPrice.trade_date)
         return list(self.session.execute(stmt))
 
+    def get_ohlcv_series_for_codes(self, codes: list[str], start_date: date, end_date: date, as_of: datetime | None = None) -> list:
+        if not codes:
+            return []
+        stmt = select(DailyPrice.ts_code, DailyPrice.trade_date, DailyPrice.open_price_cny, DailyPrice.high_price_cny, DailyPrice.low_price_cny, DailyPrice.close_price_cny, DailyPrice.volume_shares).where(DailyPrice.ts_code.in_(codes), DailyPrice.trade_date >= start_date, DailyPrice.trade_date <= end_date, DailyPrice.close_price_cny.is_not(None)).order_by(DailyPrice.ts_code, DailyPrice.trade_date)
+        if as_of is not None:
+            stmt = stmt.where(DailyPrice.available_at <= as_of)
+        return list(self.session.execute(stmt))
+
     def existing_trade_dates(self, dataset: str, start_date: date, end_date: date) -> set[date]:
         model = {"daily_price": DailyPrice, "adj_factor": AdjustmentFactor, "daily_basic": DailyBasic}.get(dataset)
         if model is None:

@@ -102,3 +102,13 @@ def screen_canslim(trade_date: date | None = None, min_score: int = Query(5, ge=
 @router.get("/screen/trend/stocks")
 def screen_trend_stocks(trade_date: date | None = None, min_score: int = Query(3, ge=0, le=8), service: TrendScreeningService = Depends(_trend_service)):
     return service.get_stocks(trade_date=trade_date, min_score=min_score)
+
+
+@router.get("/screen/trend/analysis/{code}")
+def screen_trend_analysis(code: str, trade_date: date | None = None, service: TrendScreeningService = Depends(_trend_service)):
+    return service.analyze(code, trade_date)
+
+
+@router.get("/screen/trend/sector-pool")
+def screen_trend_sector_pool(trade_date: date | None = None, service: TrendScreeningService = Depends(_trend_service)):
+    return service.get_sector_pool(trade_date)

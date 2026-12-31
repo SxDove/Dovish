@@ -71,7 +71,7 @@ export default function TrendAnalysisPage() {
     const poll = async (code: string, attempt = 0) => {
       let data: any;
       try {
-        data = await fetch(`${API}/api/trend-analysis/analysis?code=${code}`).then((r) => r.json());
+        data = await fetch(`${API}/api/v1/screen/trend/analysis/${code}`).then((r) => r.json());
       } catch (e) {
         console.error(e);
         return;
@@ -92,9 +92,7 @@ export default function TrendAnalysisPage() {
     let alive = true;
     const forceStart = sectorPoolReq.force;
     const load = async (attempt = 0, withForce = forceStart) => {
-      const url = withForce
-        ? `${API}/api/trend-analysis/sector-pool?force=true`
-        : `${API}/api/trend-analysis/sector-pool`;
+      const url = `${API}/api/v1/screen/trend/sector-pool`;
       let data: any;
       try {
         data = await fetch(url).then((r) => r.json());
@@ -147,7 +145,7 @@ export default function TrendAnalysisPage() {
     const poll = async (attempt = 0) => {
       let data: any;
       try {
-        data = await fetch(`${API}/api/trend-analysis/analysis?code=${selectedCode}`).then((r) =>
+        data = await fetch(`${API}/api/v1/screen/trend/analysis/${selectedCode}`).then((r) =>
           r.json()
         );
       } catch (e) {
