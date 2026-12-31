@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.services.data_queries import DataQueryService
+from app.services.screening.canslim import CanslimScreeningService
 from app.services.screening.smallcap import SmallcapScreeningService
 
 router = APIRouter(prefix="/api/v1", tags=["database-query"])
@@ -20,6 +21,10 @@ def _service(db: Session = Depends(get_db)) -> DataQueryService:
 
 def _smallcap_service(db: Session = Depends(get_db)) -> SmallcapScreeningService:
     return SmallcapScreeningService(db)
+
+
+def _canslim_service(db: Session = Depends(get_db)) -> CanslimScreeningService:
+    return CanslimScreeningService(db)
 
 
 @router.get("/instruments")
@@ -81,3 +86,9 @@ def screen_smallcap(
         revenue_min=revenue_min, max_fetch=max_fetch, exclude_st=exclude_st,
         min_list_days=min_list_days, min_bars_ratio=min_bars_ratio,
     )
+
+
+@router.get("/screen/canslim")
+def screen_canslim(trade_date: date | None = None, min_score: int = Query(5, ge=0, le=8), service: CanslimScreeningService = Depends(_canslim_service)):
+    """Run CANSLIM over PostgreSQL; M uses 932535.CSI equal-weight MA10 only."""
+    return service.screen(trade_date=trade_date, min_score=min_score)

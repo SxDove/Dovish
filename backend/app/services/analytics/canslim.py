@@ -12,6 +12,22 @@ MIN_MARKET_CAP = 50e8
 MAX_MARKET_CAP = 500e8
 
 
+def calculate_ibd_return(current: float, long_ago: float, mid_ago: float, short_ago: float) -> float | None:
+    if min(current, long_ago, mid_ago, short_ago) <= 0:
+        return None
+    return round(((current / long_ago - 1) * 0.63 + (current / mid_ago - 1) * 0.21 + (current / short_ago - 1) * 0.16), 6)
+
+
+def percentile_ranks(values: dict[str, float]) -> dict[str, float]:
+    if not values:
+        return {}
+    if len(values) == 1:
+        return {next(iter(values)): 50.0}
+    ordered = sorted(values, key=lambda key: values[key])
+    denominator = max(len(ordered) - 1, 1)
+    return {key: round(index / denominator * 100, 1) for index, key in enumerate(ordered)}
+
+
 def calculate_25day_momentum(close_prices) -> dict[str, float]:
     if close_prices is None or len(close_prices) < 25:
         return {"annualized": 0, "r_squared": 0, "score": 0}

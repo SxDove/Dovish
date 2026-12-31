@@ -58,6 +58,19 @@ class SqlFinancialRepository:
         )
         return list(self.session.scalars(stmt))
 
+    def get_indicator_points_for_codes(self, codes: list[str], as_of: datetime, start_date: date) -> list:
+        if not codes:
+            return []
+        q_yoy = FinancialIndicator.raw_payload["q_profit_yoy"].astext
+        stmt = select(FinancialIndicator.ts_code, FinancialIndicator.end_date, FinancialIndicator.ann_date, FinancialIndicator.roe_pct, q_yoy.label("q_profit_yoy")).where(FinancialIndicator.ts_code.in_(codes), FinancialIndicator.end_date >= start_date, FinancialIndicator.available_at <= as_of).order_by(FinancialIndicator.ts_code, FinancialIndicator.end_date.desc(), FinancialIndicator.ann_date.desc())
+        return list(self.session.execute(stmt))
+
+    def get_annual_income_points(self, codes: list[str], as_of: datetime, start_date: date) -> list:
+        if not codes:
+            return []
+        stmt = select(IncomeStatement.ts_code, IncomeStatement.end_date, IncomeStatement.net_income_attributable_cny).where(IncomeStatement.ts_code.in_(codes), IncomeStatement.end_date >= start_date, IncomeStatement.available_at <= as_of, func.to_char(IncomeStatement.end_date, "MMDD") == "1231").order_by(IncomeStatement.ts_code, IncomeStatement.end_date, IncomeStatement.update_flag.desc(), IncomeStatement.ann_date.desc())
+        return list(self.session.execute(stmt))
+
     def synced_codes(self, dataset: str, start_date: date, target_end_date: date | None = None) -> set[str]:
         model = _MODELS.get(dataset)
         if model is None:

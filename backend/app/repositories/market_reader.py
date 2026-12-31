@@ -60,6 +60,18 @@ class SqlMarketRepository:
             stmt = stmt.where(IndexDaily.available_at <= as_of)
         return list(self.session.scalars(stmt.order_by(IndexDaily.trade_date)))
 
+    def get_close_snapshots(self, trade_dates: list[date]) -> list:
+        if not trade_dates:
+            return []
+        stmt = select(DailyPrice.ts_code, DailyPrice.trade_date, DailyPrice.close_price_cny, DailyPrice.price_change_pct, DailyPrice.volume_shares, DailyPrice.amount_cny).where(DailyPrice.trade_date.in_(trade_dates))
+        return list(self.session.execute(stmt))
+
+    def get_close_series_for_codes(self, codes: list[str], start_date: date, end_date: date) -> list:
+        if not codes:
+            return []
+        stmt = select(DailyPrice.ts_code, DailyPrice.trade_date, DailyPrice.close_price_cny).where(DailyPrice.ts_code.in_(codes), DailyPrice.trade_date >= start_date, DailyPrice.trade_date <= end_date, DailyPrice.close_price_cny.is_not(None)).order_by(DailyPrice.ts_code, DailyPrice.trade_date)
+        return list(self.session.execute(stmt))
+
     def existing_trade_dates(self, dataset: str, start_date: date, end_date: date) -> set[date]:
         model = {"daily_price": DailyPrice, "adj_factor": AdjustmentFactor, "daily_basic": DailyBasic}.get(dataset)
         if model is None:

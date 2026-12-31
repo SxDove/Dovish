@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getApiUrl } from "@/lib/get-api-url";
+import { getJson } from "@/lib/api/client";
 const API = getApiUrl();
 
 /* ─── 类型 ─────────────────────────────────── */
@@ -101,14 +102,8 @@ export default function CanslimPage() {
     setError(null);
     let startedComputing = false;  // 本地标记，避免 React 状态时序问题
     try {
-      const params = new URLSearchParams();
-      if (force) params.set("force", "true");
-      if (date && date !== today) params.set("date", date);
-      const qs = params.toString();
-      const url = `${API}/api/canslim/screen${qs ? "?" + qs : ""}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+      const requestedDate = date && date !== today ? `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}` : undefined;
+      const data = await getJson<any>("/api/v1/screen/canslim", { trade_date: requestedDate });
 
       // 异步计算已启动 → 进入轮询等待模式
       if (data.meta?.status === "computing") {
