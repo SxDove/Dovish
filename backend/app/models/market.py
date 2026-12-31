@@ -1,4 +1,4 @@
-"""PostgreSQL market facts: daily prices, adjustment factors and daily basics."""
+"""PostgreSQL market facts: stocks, ETFs, indices, factors and daily basics."""
 from __future__ import annotations
 
 from datetime import date
@@ -15,6 +15,25 @@ class DailyPrice(SourceProvenanceMixin, Base):
 
     __tablename__ = "daily_price"
     __table_args__ = (Index("ix_daily_price_trade_date", "trade_date"),)
+
+    ts_code: Mapped[str] = mapped_column(String(24), primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    open_price_cny: Mapped[Decimal | None] = mapped_column(Numeric(20, 6))
+    high_price_cny: Mapped[Decimal | None] = mapped_column(Numeric(20, 6))
+    low_price_cny: Mapped[Decimal | None] = mapped_column(Numeric(20, 6))
+    close_price_cny: Mapped[Decimal | None] = mapped_column(Numeric(20, 6))
+    prev_close_price_cny: Mapped[Decimal | None] = mapped_column(Numeric(20, 6))
+    price_change_cny: Mapped[Decimal | None] = mapped_column(Numeric(20, 6))
+    price_change_pct: Mapped[Decimal | None] = mapped_column(Numeric(16, 6))
+    volume_shares: Mapped[Decimal | None] = mapped_column(Numeric(28, 4))
+    amount_cny: Mapped[Decimal | None] = mapped_column(Numeric(28, 4))
+
+
+class EtfDaily(SourceProvenanceMixin, Base):
+    """Unadjusted exchange-traded fund and LOF daily OHLCV in CNY and shares."""
+
+    __tablename__ = "etf_daily"
+    __table_args__ = (Index("ix_etf_daily_trade_date", "trade_date"),)
 
     ts_code: Mapped[str] = mapped_column(String(24), primary_key=True)
     trade_date: Mapped[date] = mapped_column(Date, primary_key=True)

@@ -22,6 +22,7 @@ from app.repositories.market_reader import SqlMarketRepository
 from app.repositories.market_writer import SqlMarketWriter
 from app.repositories.metadata_reader import SqlMetadataRepository
 from app.repositories.metadata_writer import SqlMetadataWriter
+from app.services.etf_catalog import ETF_POOL_CODES
 
 
 @dataclass(frozen=True)
@@ -173,6 +174,49 @@ class MarketIngestionService(IngestionService):
             fetched, written, chunks = len(batch.records), result.written, result.chunks
             finished_at = self._finish_run(run_id, "success", fetched, written)
             return IngestionOutcome(run_id, "index_daily", fetched, written, chunks, finished_at)
+        except Exception as exc:
+            self._finish_run(run_id, "failed", fetched, written, f"{type(exc).__name__}: {exc}")
+            raise
+
+
+class EtfIngestionService(IngestionService):
+    """Sync the curated ETF/LOF pool by fund code; every code commits independently."""
+
+    def __init__(self, source: TushareMarketSource | None = None, session_factory=SessionLocal):
+        super().__init__(session_factory)
+        self.source = source or TushareMarketSource()
+
+    def sync_etf_daily(
+        self, start_date: date, end_date: date, *, ts_codes: Iterable[str] | None = None,
+        on_progress: Callable[[str], None] | None = None,
+    ) -> IngestionOutcome:
+        source_codes = ETF_POOL_CODES if ts_codes is None else ts_codes
+        codes = list(dict.fromkeys(code.strip().upper() for code in source_codes if code.strip()))
+        run_id = self._start_run("etf_daily", {"start_date": start_date.isoformat(), "end_date": end_date.isoformat(), "requested_codes": len(codes)})
+        fetched = written = chunks = failed = 0
+        errors: list[str] = []
+        try:
+            for index, code in enumerate(codes, 1):
+                try:
+                    batch = self.source.fetch_etf_daily(code, start_date, end_date)
+                except Exception as exc:
+                    failed += 1
+                    errors.append(f"{code}: {type(exc).__name__}: {str(exc)[:300]}")
+                    continue
+                if not batch.records:
+                    failed += 1
+                    errors.append(f"{code}: no fund_daily records in requested range")
+                    continue
+                with self.session_factory.begin() as session:
+                    result = SqlMarketWriter(session).upsert_etf_daily(batch.records)
+                fetched += len(batch.records)
+                written += result.written
+                chunks += result.chunks
+                if on_progress:
+                    on_progress(f"etf_daily [{index}/{len(codes)}] {code}: fetched={len(batch.records)} written={result.written}")
+            status = "partial" if failed else "success"
+            finished_at = self._finish_run(run_id, status, fetched, written, "\n".join(errors[:20]) or None)
+            return IngestionOutcome(run_id, "etf_daily", fetched, written, chunks, finished_at, status, failed)
         except Exception as exc:
             self._finish_run(run_id, "failed", fetched, written, f"{type(exc).__name__}: {exc}")
             raise

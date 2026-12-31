@@ -6,7 +6,7 @@ from datetime import date, datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models.market import AdjustmentFactor, DailyBasic, DailyPrice, IndexDaily
+from app.models.market import AdjustmentFactor, DailyBasic, DailyPrice, EtfDaily, IndexDaily
 
 
 class SqlMarketRepository:
@@ -46,7 +46,7 @@ class SqlMarketRepository:
         return list(self.session.scalars(stmt.order_by(DailyPrice.ts_code, DailyPrice.trade_date)))
 
     def get_latest_trade_date(self, dataset: str = "daily_basic", end_date: date | None = None) -> date | None:
-        model = {"daily_price": DailyPrice, "adj_factor": AdjustmentFactor, "daily_basic": DailyBasic, "index_daily": IndexDaily}.get(dataset)
+        model = {"daily_price": DailyPrice, "adj_factor": AdjustmentFactor, "daily_basic": DailyBasic, "index_daily": IndexDaily, "etf_daily": EtfDaily}.get(dataset)
         if model is None:
             raise ValueError(f"unknown market dataset: {dataset}")
         stmt = select(func.max(model.trade_date))
@@ -59,6 +59,35 @@ class SqlMarketRepository:
         if as_of is not None:
             stmt = stmt.where(IndexDaily.available_at <= as_of)
         return list(self.session.scalars(stmt.order_by(IndexDaily.trade_date)))
+
+    def get_etf_daily(self, ts_code: str, start_date: date, end_date: date, as_of: datetime | None = None) -> list[EtfDaily]:
+        stmt = select(EtfDaily).where(EtfDaily.ts_code == ts_code.upper(), EtfDaily.trade_date >= start_date, EtfDaily.trade_date <= end_date)
+        if as_of is not None:
+            stmt = stmt.where(EtfDaily.available_at <= as_of)
+        return list(self.session.scalars(stmt.order_by(EtfDaily.trade_date)))
+
+    def get_etf_daily_for_codes(self, codes: list[str], start_date: date, end_date: date, as_of: datetime | None = None) -> list[EtfDaily]:
+        if not codes:
+            return []
+        stmt = select(EtfDaily).where(EtfDaily.ts_code.in_([item.upper() for item in codes]), EtfDaily.trade_date >= start_date, EtfDaily.trade_date <= end_date)
+        if as_of is not None:
+            stmt = stmt.where(EtfDaily.available_at <= as_of)
+        return list(self.session.scalars(stmt.order_by(EtfDaily.ts_code, EtfDaily.trade_date)))
+
+    def get_etf_ohlc_series_for_codes(self, codes: list[str], start_date: date, end_date: date, as_of: datetime | None = None) -> list:
+        """Project only chart columns to keep the overview payload small over the SQL tunnel."""
+        if not codes:
+            return []
+        stmt = select(
+            EtfDaily.ts_code, EtfDaily.trade_date, EtfDaily.open_price_cny, EtfDaily.high_price_cny,
+            EtfDaily.low_price_cny, EtfDaily.close_price_cny,
+        ).where(
+            EtfDaily.ts_code.in_([item.upper() for item in codes]), EtfDaily.trade_date >= start_date, EtfDaily.trade_date <= end_date,
+            EtfDaily.close_price_cny.is_not(None),
+        ).order_by(EtfDaily.ts_code, EtfDaily.trade_date)
+        if as_of is not None:
+            stmt = stmt.where(EtfDaily.available_at <= as_of)
+        return list(self.session.execute(stmt))
 
     def get_close_snapshots(self, trade_dates: list[date]) -> list:
         if not trade_dates:
@@ -88,7 +117,7 @@ class SqlMarketRepository:
         return set(self.session.scalars(stmt))
 
     def count_rows(self, dataset: str) -> int:
-        model = {"daily_price": DailyPrice, "adj_factor": AdjustmentFactor, "daily_basic": DailyBasic, "index_daily": IndexDaily}.get(dataset)
+        model = {"daily_price": DailyPrice, "adj_factor": AdjustmentFactor, "daily_basic": DailyBasic, "index_daily": IndexDaily, "etf_daily": EtfDaily}.get(dataset)
         if model is None:
             raise ValueError(f"unknown market dataset: {dataset}")
         return int(self.session.execute(select(func.count()).select_from(model)).scalar_one())

@@ -3,6 +3,7 @@
 Examples (from backend/):
     python scripts/sync_data.py --summary-only
     python scripts/sync_data.py --datasets market --max-market-dates 3
+    python scripts/sync_data.py --datasets etf
     python scripts/sync_data.py --datasets financial --max-financial-stocks 20
     python scripts/sync_data.py --datasets all
 """
@@ -24,10 +25,10 @@ from app.repositories.financial_reader import SqlFinancialRepository  # noqa: E4
 from app.repositories.market_reader import SqlMarketRepository  # noqa: E402
 from app.repositories.metadata_reader import SqlMetadataRepository  # noqa: E402
 from app.services.ingestion import (  # noqa: E402
-    EQUAL_WEIGHT_INDEX_CODE, FINANCIAL_DATASETS, MARKET_DATASETS, FinancialIngestionService, MarketIngestionService, MetadataIngestionService,
+    EQUAL_WEIGHT_INDEX_CODE, FINANCIAL_DATASETS, MARKET_DATASETS, EtfIngestionService, FinancialIngestionService, MarketIngestionService, MetadataIngestionService,
 )
 
-_GROUPS = {"metadata": ("instruments", "trade_calendar"), "market": MARKET_DATASETS, "benchmark": ("index_daily",), "financial": FINANCIAL_DATASETS}
+_GROUPS = {"metadata": ("instruments", "trade_calendar"), "market": MARKET_DATASETS, "benchmark": ("index_daily",), "etf": ("etf_daily",), "financial": FINANCIAL_DATASETS}
 
 
 def parse_date(value: str) -> date:
@@ -76,6 +77,7 @@ def print_summary() -> None:
         for dataset in MARKET_DATASETS:
             print(f"{dataset}_rows:", market.count_rows(dataset))
         print("index_daily_rows:", market.count_rows("index_daily"))
+        print("etf_daily_rows:", market.count_rows("etf_daily"))
         for dataset in FINANCIAL_DATASETS:
             print(f"{dataset}_rows:", financial.count_rows(dataset))
 
@@ -103,10 +105,10 @@ def main() -> int:
     requested: list[str] = []
     for token in (item.strip() for item in args.datasets.split(",") if item.strip()):
         if token == "all":
-            requested.extend(["instruments", "trade_calendar", *MARKET_DATASETS, "index_daily", *FINANCIAL_DATASETS])
+            requested.extend(["instruments", "trade_calendar", *MARKET_DATASETS, "index_daily", "etf_daily", *FINANCIAL_DATASETS])
         elif token in _GROUPS:
             requested.extend(_GROUPS[token])
-        elif token in ("instruments", "trade_calendar", *MARKET_DATASETS, "index_daily", *FINANCIAL_DATASETS):
+        elif token in ("instruments", "trade_calendar", *MARKET_DATASETS, "index_daily", "etf_daily", *FINANCIAL_DATASETS):
             requested.append(token)
         else:
             parser.error(f"unsupported dataset: {token}")
@@ -144,6 +146,11 @@ def main() -> int:
         for index_code in (EQUAL_WEIGHT_INDEX_CODE, "000001.SH"):
             outcome = market_service.sync_index_daily(index_code, market_start, args.end)
             print(f"index_daily {index_code}: {market_start}..{args.end} fetched={outcome.rows_fetched} written={outcome.rows_written} run_id={outcome.run_id}")
+
+    if "etf_daily" in requested:
+        outcome = EtfIngestionService().sync_etf_daily(market_start, args.end, on_progress=printer("etf_daily", 10))
+        print(f"etf_daily: {market_start}..{args.end} status={outcome.status} fetched={outcome.rows_fetched} written={outcome.rows_written} failed={outcome.failed_partitions} run_id={outcome.run_id}")
+        partial = partial or outcome.status != "success"
 
     financial_service = FinancialIngestionService()
     for dataset in (item for item in requested if item in FINANCIAL_DATASETS):

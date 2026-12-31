@@ -18,7 +18,7 @@ EXCLUDED_DIRS = {
 }
 EXCLUDED_RELATIVE_DIRS = {"backend/data"}  # runtime caches, credentials and future raw snapshots
 SKIP_FILES = {".gitkeep", ".DS_Store", "Thumbs.db"}
-SENSITIVE_FILES = {".env", "eastmoney_cookies.txt"}
+SENSITIVE_FILES = {".env"}
 COLLAPSED_DIRS = {"408导图资源", "408题库图片"}
 
 CATEGORIES = [

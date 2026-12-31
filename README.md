@@ -26,14 +26,12 @@ Dovish 是一个由 Next.js 前端和 FastAPI 后端组成的 A 股量化分析�
 ## 数据与配置边界
 
 - **Tushare 是核心数据源**。AkShare 运行代码、降级分支、依赖和路由已经移除。
-- **结构化数据主链路已切到云端 PostgreSQL**：`backend/scripts/sync_data.py` 负责元数据、全 A 股日线/复权/每日指标和三年财务数据的幂等增量同步；旧页面缓存仍处于迁移过渡期。
-- `/leaders` 使用的妙想选股 `/api/mx/screener` 仍作为过渡能力保留；资金流和全球快讯仍被页面使用的东财代码暂时保留，统一登记在 [docs/开发文档.md](docs/开发文档.md)。
+- **结构化数据主链路已切到云端 PostgreSQL**：`backend/scripts/sync_data.py` 负责元数据、全 A 股日线/复权/每日指标、66 只 ETF/LOF 日线、全指等权与上证指数日线和三年财务数据的幂等同步。`/sectors` 已改读 `/api/v1/sectors/overview`，查询期不访问 Tushare。
+- **资金流与妙想选股已整体移除**：后端路由、数据源、前端页面、导航、监控探针、环境变量与本地 Cookie 均已删除；新闻链路保留，包括 `/news`、`/api/global-news` 与 `/api/news/search`。
 - 新数据层采用 PostgreSQL；旧 `backend/data/cache/` 与 `data/cache/` JSON 缓存只做兼容，不再新增依赖。
 - 本地 PostgreSQL 使用根目录 `compose.yaml`，默认仅绑定 `127.0.0.1:5432`；配置变量见 [docs/开发文档.md](docs/开发文档.md)。
 - 当前本地项目的 `backend/.env` 已改为连接云端 PostgreSQL：`start.bat` 会先通过 `dovish-cloud-db` SSH 配置建立本机 `127.0.0.1:15432` → 云端 `127.0.0.1:5432` 隧道。云端部署说明见 [docs/开发文档.md](docs/开发文档.md)。
-- 东方财富 Cookie 位于 `backend/data/private/eastmoney_cookies.txt`，已被忽略，不应提交或外传。
-- 同花顺代码、Cookie配置、日内效应、产业链接口和对应页面已全部移除；资金流日线改读 PostgreSQL。
-- 妙想选股过渡脚本不再内置默认 Key，只从 `EM_API_KEY` 环境变量读取；缺失时明确返回不可用。
+- 同花顺代码、Cookie 配置、日内效应、产业链与对应页面已全部移除；东方财富 7×24 全球快讯仍作为新闻过渡来源保留，不接入资金流或选股逻辑。
 - `frontend/node_modules/`、`frontend/.next/`、`backend/.venv/` 及本地工具目录属于环境产物，不纳入目录导航的默认视图。
 
 ## 重新生成目录页
@@ -48,7 +46,7 @@ python tools/build_project_catalog.py
 
 监控台位于 `/monitor`，后端状态接口为 `/api/monitor/status`：
 
-- 核心探针每 10 秒检查后端健康、过渡选股目录和本地任务状态。
-- 业务探针每 60 秒检查快讯、资金流和新闻等只读接口，并缓存一分钟。
+- 核心探针每 10 秒检查后端健康与本地任务状态。
+- 业务探针每 60 秒检查全球快讯与个股新闻等只读接口，并缓存一分钟。
 - 全市场扫描、研报生成、强制刷新和 POST 接口采用被动观测，真实页面调用后自动记录状态、HTTP 码与耗时。
 - 前端页面由浏览器同源探活，每 30 秒更新一次。

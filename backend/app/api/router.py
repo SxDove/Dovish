@@ -12,8 +12,6 @@ from app.api.v1 import router as database_query_router
 from app.legacy.http.canslim import router as canslim_router
 from app.legacy.http.global_news import router as global_news_router
 from app.legacy.http.market_calendar import router as market_calendar_router
-from app.legacy.http.money_flow import router as money_flow_router
-from app.legacy.http.mx import router as mx_router
 from app.legacy.http.sectors import router as sectors_router
 from app.legacy.http.smallcap import router as smallcap_router
 from app.legacy.http.trend_analysis import router as trend_analysis_router
@@ -22,8 +20,6 @@ from app.legacy.http.trend_analysis import router as trend_analysis_router
 ROUTERS: tuple[APIRouter, ...] = (
     canslim_router,
     market_calendar_router,
-    money_flow_router,
-    mx_router,
     news_router,
     sectors_router,
     trend_analysis_router,

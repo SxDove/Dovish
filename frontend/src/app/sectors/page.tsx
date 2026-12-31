@@ -62,7 +62,7 @@ export default function SectorsPage() {
   const [refreshing, setRefreshing] = useState(false); // 强制刷新中
 
   useEffect(() => {
-    fetch(`${API}/api/sectors/overview`)
+    fetch(`${API}/api/v1/sectors/overview`)
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
@@ -72,11 +72,11 @@ export default function SectorsPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  // 强制刷新：绕过缓存重拉最新数据
+  // 重新读取云端 PostgreSQL 中已同步的最新数据
   const refresh = () => {
     setRefreshing(true);
     setError("");
-    fetch(`${API}/api/sectors/overview?force=1`)
+    fetch(`${API}/api/v1/sectors/overview`)
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();

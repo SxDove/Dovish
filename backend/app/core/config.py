@@ -23,7 +23,6 @@ class Settings:
     tushare_token: str
     tushare_rate_limit_per_minute: int
     raw_data_dir: Path
-    em_api_key: str
 
     @property
     def is_development(self) -> bool:
@@ -50,5 +49,4 @@ def get_settings() -> Settings:
         tushare_token=os.getenv("TUSHARE_TOKEN", "").strip(),
         tushare_rate_limit_per_minute=max(1, rate_limit),
         raw_data_dir=raw_dir.resolve(),
-        em_api_key=os.getenv("EM_API_KEY", "").strip(),
     )

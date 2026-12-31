@@ -5,7 +5,7 @@ from typing import Any, Iterable
 
 from sqlalchemy.orm import Session
 
-from app.models.market import AdjustmentFactor, DailyBasic, DailyPrice, IndexDaily
+from app.models.market import AdjustmentFactor, DailyBasic, DailyPrice, EtfDaily, IndexDaily
 from app.repositories._upsert import UpsertResult, upsert_rows
 
 
@@ -17,6 +17,10 @@ class SqlMarketWriter:
     def upsert_daily_prices(self, rows: Iterable[dict[str, Any]]) -> UpsertResult:
         columns = ("open_price_cny", "high_price_cny", "low_price_cny", "close_price_cny", "prev_close_price_cny", "price_change_cny", "price_change_pct", "volume_shares", "amount_cny", "source", "source_hash", "available_at", "ingested_at", "updated_at")
         return upsert_rows(self.session, DailyPrice, rows, [DailyPrice.ts_code, DailyPrice.trade_date], columns, self.chunk_size)
+
+    def upsert_etf_daily(self, rows: Iterable[dict[str, Any]]) -> UpsertResult:
+        columns = ("open_price_cny", "high_price_cny", "low_price_cny", "close_price_cny", "prev_close_price_cny", "price_change_cny", "price_change_pct", "volume_shares", "amount_cny", "source", "source_hash", "available_at", "ingested_at", "updated_at")
+        return upsert_rows(self.session, EtfDaily, rows, [EtfDaily.ts_code, EtfDaily.trade_date], columns, self.chunk_size)
 
     def upsert_adj_factors(self, rows: Iterable[dict[str, Any]]) -> UpsertResult:
         columns = ("adjustment_factor", "source", "source_hash", "available_at", "ingested_at", "updated_at")

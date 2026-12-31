@@ -11,6 +11,7 @@ from app.db.session import get_db
 from app.services.data_queries import DataQueryService
 from app.services.market_calendar import MarketCalendarService
 from app.services.screening.canslim import CanslimScreeningService
+from app.services.screening.etf import EtfScreeningService
 from app.services.screening.smallcap import SmallcapScreeningService
 from app.services.screening.trend import TrendScreeningService
 
@@ -35,6 +36,10 @@ def _trend_service(db: Session = Depends(get_db)) -> TrendScreeningService:
 
 def _calendar_service(db: Session = Depends(get_db)) -> MarketCalendarService:
     return MarketCalendarService(db)
+
+
+def _etf_service(db: Session = Depends(get_db)) -> EtfScreeningService:
+    return EtfScreeningService(db)
 
 
 @router.get("/instruments")
@@ -117,6 +122,12 @@ def screen_trend_analysis(code: str, trade_date: date | None = None, service: Tr
 @router.get("/screen/trend/sector-pool")
 def screen_trend_sector_pool(trade_date: date | None = None, service: TrendScreeningService = Depends(_trend_service)):
     return service.get_sector_pool(trade_date)
+
+
+@router.get("/sectors/overview")
+def etf_overview(trade_date: date | None = None, service: EtfScreeningService = Depends(_etf_service)):
+    """Return the 66-fund ETF/LOF overview, calculated from cloud PostgreSQL only."""
+    return service.overview(trade_date=trade_date)
 
 
 @router.get("/market-calendar")

@@ -29,6 +29,18 @@ def test_daily_basic_normalizes_ten_thousand_units():
     assert row["pe_ttm_ratio"] == Decimal("5.4183")
 
 
+def test_fund_daily_normalizes_hands_and_kiloyuan_and_keeps_provenance():
+    row = TushareMarketSource()._normalize_etf(
+        {"ts_code": "518880.SH", "trade_date": "20261230", "pre_close": 7.386, "open": 7.222, "high": 7.289, "low": 7.221, "close": 7.277, "change": -0.109, "pct_chg": -1.4758, "vol": 3896174.01, "amount": 2827910.355},
+    )
+    assert row["trade_date"] == date(2026, 12, 30)
+    assert row["close_price_cny"] == Decimal("7.277")
+    assert row["volume_shares"] == Decimal("389617401.00")
+    assert row["amount_cny"] == Decimal("2827910355.000")
+    assert row["source"] == "tushare" and len(row["source_hash"]) == 64
+    assert row["available_at"].isoformat() == "2026-12-30T08:00:00+00:00"
+
+
 def test_financial_statement_keeps_identity_and_full_raw_payload():
     source = TushareFinancialSource()
     row = source._normalize(
