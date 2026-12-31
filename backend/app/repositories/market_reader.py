@@ -31,6 +31,29 @@ class SqlMarketRepository:
             stmt = stmt.where(DailyBasic.available_at <= as_of)
         return list(self.session.scalars(stmt.order_by(DailyBasic.trade_date)))
 
+    def get_daily_basics_by_date(self, trade_date: date, as_of: datetime | None = None) -> list[DailyBasic]:
+        stmt = select(DailyBasic).where(DailyBasic.trade_date == trade_date)
+        if as_of is not None:
+            stmt = stmt.where(DailyBasic.available_at <= as_of)
+        return list(self.session.scalars(stmt.order_by(DailyBasic.ts_code)))
+
+    def get_daily_prices_for_codes(self, codes: list[str], start_date: date, end_date: date, as_of: datetime | None = None) -> list[DailyPrice]:
+        if not codes:
+            return []
+        stmt = select(DailyPrice).where(DailyPrice.ts_code.in_([item.upper() for item in codes]), DailyPrice.trade_date >= start_date, DailyPrice.trade_date <= end_date)
+        if as_of is not None:
+            stmt = stmt.where(DailyPrice.available_at <= as_of)
+        return list(self.session.scalars(stmt.order_by(DailyPrice.ts_code, DailyPrice.trade_date)))
+
+    def get_latest_trade_date(self, dataset: str = "daily_basic", end_date: date | None = None) -> date | None:
+        model = {"daily_price": DailyPrice, "adj_factor": AdjustmentFactor, "daily_basic": DailyBasic}.get(dataset)
+        if model is None:
+            raise ValueError(f"unknown market dataset: {dataset}")
+        stmt = select(func.max(model.trade_date))
+        if end_date is not None:
+            stmt = stmt.where(model.trade_date <= end_date)
+        return self.session.execute(stmt).scalar_one_or_none()
+
     def existing_trade_dates(self, dataset: str, start_date: date, end_date: date) -> set[date]:
         model = {"daily_price": DailyPrice, "adj_factor": AdjustmentFactor, "daily_basic": DailyBasic}.get(dataset)
         if model is None:

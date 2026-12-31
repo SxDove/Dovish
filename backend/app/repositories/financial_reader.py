@@ -30,6 +30,34 @@ class SqlFinancialRepository:
     def get_cash_flows(self, ts_code, start_date, end_date, as_of=None): return self._rows("cash_flow", ts_code, start_date, end_date, as_of)
     def get_financial_indicators(self, ts_code, start_date, end_date, as_of=None): return self._rows("financial_indicator", ts_code, start_date, end_date, as_of)
 
+    def get_income_statements_for_codes(self, codes: list[str], as_of: datetime, start_date: date) -> list[IncomeStatement]:
+        if not codes:
+            return []
+        stmt = select(IncomeStatement).where(
+            IncomeStatement.ts_code.in_([item.upper() for item in codes]),
+            IncomeStatement.end_date >= start_date,
+            IncomeStatement.available_at <= as_of,
+        ).order_by(IncomeStatement.ts_code, IncomeStatement.end_date.desc(), IncomeStatement.update_flag.desc(), IncomeStatement.ann_date.desc())
+        return list(self.session.scalars(stmt))
+
+    def get_latest_income_for_codes(self, codes: list[str], as_of: datetime, start_date: date):
+        """Return one latest usable income snapshot per stock, pushed down to PostgreSQL."""
+        if not codes:
+            return []
+        stmt = (
+            select(IncomeStatement)
+            .where(
+                IncomeStatement.ts_code.in_([item.upper() for item in codes]),
+                IncomeStatement.end_date >= start_date,
+                IncomeStatement.available_at <= as_of,
+                IncomeStatement.revenue_cny.is_not(None),
+                IncomeStatement.net_income_cny.is_not(None),
+            )
+            .distinct(IncomeStatement.ts_code)
+            .order_by(IncomeStatement.ts_code, IncomeStatement.end_date.desc(), IncomeStatement.update_flag.desc(), IncomeStatement.ann_date.desc())
+        )
+        return list(self.session.scalars(stmt))
+
     def synced_codes(self, dataset: str, start_date: date, target_end_date: date | None = None) -> set[str]:
         model = _MODELS.get(dataset)
         if model is None:

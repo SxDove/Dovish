@@ -10,7 +10,8 @@ import logging
 
 from fastapi import APIRouter
 
-from app.legacy.services.smallcap import smallcap_screen, get_progress
+from app.db.session import SessionLocal
+from app.services.screening.smallcap import SmallcapScreeningService
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/smallcap", tags=["smallcap"])
@@ -34,15 +35,11 @@ def get_smallcap_screen(
 
     参数可覆盖默认值（前端调节用）；force=true 跳过缓存重新扫描。
     """
-    result = smallcap_screen(
-        force_refresh=force,
-        mv_min=mv_min,
-        mv_max=mv_max,
-        price_max=price_max,
-        revenue_min=revenue_min,
-        max_fetch=max_fetch,
-        exclude_st=exclude_st,
-    )
+    with SessionLocal() as session:
+        result = SmallcapScreeningService(session).screen(
+            mv_min=mv_min, mv_max=mv_max, price_max=price_max,
+            revenue_min=revenue_min, max_fetch=max_fetch, exclude_st=exclude_st,
+        )
     return {
         "stocks": result["stocks"],
         "stocks_all": result.get("stocks_all", result["stocks"]),
@@ -53,13 +50,14 @@ def get_smallcap_screen(
 @router.get("/progress")
 def get_scan_progress():
     """返回当前扫描进度。"""
-    return get_progress()
+    return {"running": False, "percent": 100, "stage": "idle", "source": "postgresql"}
 
 
 @router.post("/refresh")
 def refresh_smallcap():
     """强制刷新（跳过缓存）。"""
-    result = smallcap_screen(force_refresh=True)
+    with SessionLocal() as session:
+        result = SmallcapScreeningService(session).screen()
     return {
         "message": "刷新完成",
         "elapsed": result["meta"].get("elapsed"),

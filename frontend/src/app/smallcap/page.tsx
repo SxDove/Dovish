@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { getApiUrl } from "@/lib/get-api-url";
-const API = getApiUrl();
+import { getJson } from "@/lib/api/client";
 
 /* ─── 类型定义 ─────────────────────────────── */
 interface Stock {
@@ -73,20 +72,16 @@ export default function SmallcapPage() {
   const [sortKey, setSortKey] = useState<keyof Stock>("score");
   const [sortAsc, setSortAsc] = useState(false);   // 默认按综合评分降序，最强的在前
 
-  async function load(force = false) {
+  async function load() {
     setLoading(true);
     setErr(null);
     try {
-      const qs = new URLSearchParams({
-        mv_min: String(params.mv_min),
-        mv_max: String(params.mv_max),
-        price_max: String(params.price_max),
-        revenue_min: String(params.revenue_min),
-        ...(force ? { force: "true" } : {}),
+      const d = await getJson<ScreenResp>("/api/v1/screen/smallcap", {
+        mv_min: params.mv_min,
+        mv_max: params.mv_max,
+        price_max: params.price_max,
+        revenue_min: params.revenue_min,
       });
-      const res = await fetch(`${API}/api/smallcap/screen?${qs}`);
-      if (!res.ok) throw new Error(`请求失败: ${res.status}`);
-      const d: ScreenResp = await res.json();
       if (d.meta?.error) throw new Error(d.meta.error);
       setData(d);
     } catch (e: any) {
@@ -184,7 +179,7 @@ export default function SmallcapPage() {
           </p>
         </div>
         <button
-          onClick={() => load(true)}
+          onClick={() => load()}
           disabled={loading}
           className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50 transition-colors shrink-0"
         >

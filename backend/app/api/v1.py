@@ -9,12 +9,17 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.services.data_queries import DataQueryService
+from app.services.screening.smallcap import SmallcapScreeningService
 
 router = APIRouter(prefix="/api/v1", tags=["database-query"])
 
 
 def _service(db: Session = Depends(get_db)) -> DataQueryService:
     return DataQueryService(db)
+
+
+def _smallcap_service(db: Session = Depends(get_db)) -> SmallcapScreeningService:
+    return SmallcapScreeningService(db)
 
 
 @router.get("/instruments")
@@ -53,3 +58,26 @@ def get_financial(ts_code: str, statement: Literal["income", "balance", "cash", 
         raise HTTPException(422, "start_date must not be after end_date")
     items = service.get_financial(statement, ts_code, start_date, end_date, as_of)
     return {"ts_code": ts_code.upper(), "statement": statement, "count": len(items), "items": items, "source": "postgresql"}
+
+
+@router.get("/screen/smallcap")
+def screen_smallcap(
+    trade_date: date | None = None,
+    mv_min: float = Query(10.0, ge=0, le=10000),
+    mv_max: float = Query(100.0, gt=0, le=100000),
+    price_max: float = Query(10.0, gt=0, le=100000),
+    revenue_min: float = Query(1.0, ge=0, le=100000),
+    max_fetch: int = Query(600, ge=1, le=6000),
+    exclude_st: bool = True,
+    min_list_days: int = Query(365, ge=0),
+    min_bars_ratio: float = Query(0.9, ge=0, le=1),
+    service: SmallcapScreeningService = Depends(_smallcap_service),
+):
+    """Run deterministic small-cap screening from cloud PostgreSQL only."""
+    if mv_min > mv_max:
+        raise HTTPException(422, "mv_min must not exceed mv_max")
+    return service.screen(
+        trade_date=trade_date, mv_min=mv_min, mv_max=mv_max, price_max=price_max,
+        revenue_min=revenue_min, max_fetch=max_fetch, exclude_st=exclude_st,
+        min_list_days=min_list_days, min_bars_ratio=min_bars_ratio,
+    )
