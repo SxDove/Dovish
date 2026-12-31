@@ -33,6 +33,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 from app.data_sources.tushare.client import get_client, _normalize_tscode, _strip_tscode
+from app.services.analytics.canslim import calculate_25day_momentum, calculate_annual_net_income_cagr, score_canslim
 from app.core.paths import CACHE_DIR
 
 # ─── 缓存 ─────────────────────────────────
@@ -830,47 +831,8 @@ def _check_market_trend() -> dict:
 # ═══════════════════════════════════════════
 
 def _calc_25day_momentum(close_prices):
-    """
-    25日动量（五福双翼算法，仅日线收盘价，不含盘中实时）
-    输入: close_prices (numpy array, 至少25个)
-    返回: {annualized, r_squared, score}
-    """
-    import math
-    if close_prices is None or len(close_prices) < 25:
-        return {"annualized": 0, "r_squared": 0, "score": 0}
-
-    recent = close_prices[-25:]
-    y = np.log(recent)
-    x = np.arange(25)
-    weights = np.linspace(1, 2, 25)
-    W = weights ** 2  # 五福：权重平方
-
-    # 手动加权最小二乘（WLS）
-    W_sum = np.sum(W)
-    x_bar = np.sum(W * x) / W_sum
-    y_bar = np.sum(W * y) / W_sum
-    dx = x - x_bar
-    dy = y - y_bar
-    variance_x = np.sum(W * dx ** 2)
-
-    if variance_x == 0:
-        return {"annualized": 0, "r_squared": 0, "score": 0}
-
-    slope = np.sum(W * dx * dy) / variance_x
-    intercept = y_bar - slope * x_bar
-    annualized = math.exp(slope * 250) - 1
-
-    # R²（五福：用 weights 不是 W）
-    y_pred = slope * x + intercept
-    ss_res = np.sum(weights * (y - y_pred) ** 2)
-    ss_tot = np.sum(weights * (y - np.mean(y)) ** 2)
-    r2 = 1 - ss_res / ss_tot if ss_tot != 0 else 0
-
-    return {
-        "annualized": round(float(annualized * 100), 2),
-        "r_squared": round(float(r2), 4),
-        "score": round(float(annualized * r2), 4),
-    }
+    """Compatibility wrapper; calculation lives in services.analytics.canslim."""
+    return calculate_25day_momentum(close_prices)
 
 
 # ═══════════════════════════════════════════
@@ -879,124 +841,9 @@ def _calc_25day_momentum(close_prices):
 
 def _calc_score(code, name, circ_mv, turnover, rps, market_ok, fin, chart,
                 industry: str = "", top_sectors: set = None,
-                sector_rps: float = 50, sector_rank: int = 0, sector_count: int = 0) -> Tuple[int, dict]:
-    """计算 8 维度得分（含 G 板块强度），返回 (score, details_dict)"""
-    score = 0
-    d = {}
-    top_sectors = top_sectors or set()
-
-    # ── C: 扣非净利润同比 ≥ 25% ──
-    eps_growth = fin.get('np_cut_yoy')
-    c_pass = bool(eps_growth is not None and eps_growth >= C_GROWTH_MIN)
-    d['C'] = {
-        "pass": c_pass,
-        "value": f"{eps_growth:.2f}%" if eps_growth is not None else "暂无",
-        "desc": "当季扣非净利润同比增速",
-        "threshold": f"≥ {C_GROWTH_MIN}%",
-        "detail": eps_growth,
-    }
-    if c_pass:
-        score += 1
-
-    # ── A亮灯: ROE ≥ 17% AND 3年CAGR ≥ 20% ──
-    roe = fin.get('roe')
-    avg_growth = fin.get('avg_growth_5yr')
-    a_pass = bool(roe is not None and roe >= ROE_MIN and
-                  avg_growth is not None and avg_growth >= AVG_GROWTH_MIN)
-    d['A'] = {
-        "pass": a_pass,
-        "roe": f"{roe:.2f}%" if roe is not None else "暂无",
-        "avg_growth_5yr": f"{avg_growth:.2f}%" if avg_growth is not None else "暂无",
-        "desc": "ROE ≥ 17% 且 近3年净利润复合增速 ≥ 20%",
-        "threshold": f"ROE≥{ROE_MIN}%, 3年CAGR≥{AVG_GROWTH_MIN}%",
-        "detail_roe": roe,
-        "detail_avg5": avg_growth,
-    }
-    if a_pass:
-        score += 1
-
-    # ── N: 接近 52 周新高 ──
-    near_high_ratio = float(chart.get('near_high_ratio', 0))
-    n_pass = bool(near_high_ratio >= NEAR_HIGH_THRESHOLD)
-    gain_from_low = float(chart.get('gain_from_low', 0))
-    d['N'] = {
-        "pass": n_pass,
-        "value": f"{near_high_ratio:.1%}",
-        "desc": "接近新高" if n_pass else "远离高点",
-        "near_high_ratio": round(near_high_ratio, 2),
-        "gain_from_low": round(gain_from_low, 4),
-        "threshold": f"距52周高 ≤ {1-NEAR_HIGH_THRESHOLD:.0%}",
-    }
-    if n_pass:
-        score += 1
-
-    # ── S: 流通市值 50~500 亿 ──
-    s_pass = bool(MIN_MARKET_CAP <= circ_mv <= MAX_MARKET_CAP)
-    d['S'] = {
-        "pass": s_pass,
-        "value": f"{circ_mv / 1e8:.1f}亿",
-        "desc": "流通市值适中",
-        "threshold": f"{MIN_MARKET_CAP / 1e8:.0f}亿 ~ {MAX_MARKET_CAP / 1e8:.0f}亿",
-    }
-    if s_pass:
-        score += 1
-
-    # ── L: 板块内RPS前20%龙头 ──
-    l_pass = bool(sector_rps >= 80)  # 板块内前20%
-    d['L'] = {
-        "pass": l_pass,
-        "value": round(float(sector_rps), 1),
-        "global_rps": round(float(rps), 1),
-        "desc": "板块内RPS前20%龙头（全量板块个股排名，前20%亮灯，前50%保留）",
-        "threshold": "板块内前20%",
-        "sector_rank": sector_rank,
-        "sector_count": sector_count,
-        "sector_name": industry,
-    }
-    if l_pass:
-        score += 1
-
-    # ── I: 25日动量（0～100区间亮灯，小0和大100都不亮） ──
-    momentum_score = chart.get('momentum_score', 0)
-    momentum_ann = chart.get('momentum_annualized', 0)
-    momentum_r2 = chart.get('momentum_r2', 0)
-    i_pass = bool(0 < momentum_score <= 100)
-    d['I'] = {
-        "pass": i_pass,
-        "value": f"{momentum_score:.4f}",
-        "desc": "25日动量（年化×R²，五福算法）",
-        "threshold": "0 < 得分 ≤ 100",
-        "momentum_annualized": momentum_ann,
-        "momentum_r2": momentum_r2,
-        "momentum_score": momentum_score,
-    }
-    if i_pass:
-        score += 1
-
-    # ── M: 4指数MA10法 ──
-    m_ok = market_ok["ok"] if isinstance(market_ok, dict) else bool(market_ok)
-    m_state = market_ok.get("state", "?") if isinstance(market_ok, dict) else ("正常" if market_ok else "走弱")
-    m_count = market_ok.get("count", 0) if isinstance(market_ok, dict) else 0
-    if m_ok:
-        score += 1
-    d['M'] = {
-        "pass": m_ok,
-        "value": f"{'✅' if m_ok else '❌'} {m_state} ({m_count}/4)",
-        "desc": f"4指数MA10法: {m_state}",
-    }
-
-    # ── G: 行业板块强度 ──
-    g_pass = bool(industry in top_sectors)
-    if g_pass:
-        score += 1
-    d['G'] = {
-        "pass": g_pass,
-        "value": f"⚡板块走强" if g_pass else "板块一般",
-        "desc": "所属行业在5/10/20日板块涨幅前6",
-        "industry": industry,
-    }
-
-    return score, d
+                sector_rps: float = 50, sector_rank: int = 0, sector_count: int = 0):
+    """Compatibility wrapper; scoring lives in services.analytics.canslim."""
+    return score_canslim(code, name, circ_mv, turnover, rps, market_ok, fin, chart, industry, top_sectors, sector_rps, sector_rank, sector_count)
 
 
 # ═══════════════════════════════════════════
