@@ -2,6 +2,7 @@ from app.models.base import Base
 from app.models.financial import BalanceSheet, CashFlow, FinancialIndicator, IncomeStatement
 from app.models.market import AdjustmentFactor, DailyBasic, DailyPrice
 from app.models.metadata import IngestionRun, Instrument, TradeCalendar
+from app.models import comments as _comments  # noqa: F401  (attach DB comments to all tables)
 
 __all__ = [
     "AdjustmentFactor", "BalanceSheet", "Base", "CashFlow", "DailyBasic", "DailyPrice",
