@@ -15,6 +15,7 @@ const navItems = [
   { href: "/technical", label: "技术" },
   { href: "/news", label: "新闻" },
   { href: "/agent", label: "Agent" },
+  { href: "/database", label: "数据库" },
   { href: "/monitor", label: "监控" },
 ];
 

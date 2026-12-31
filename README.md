@@ -6,6 +6,7 @@ Dovish 是一个由 Next.js 前端和 FastAPI 后端组成的 A 股量化分析�
 
 - 日常启动：运行根目录的 `start.bat`，前端地址为 `http://localhost:3000`，后端文档为 `http://localhost:8000/docs`。本地 API 统一走 `localhost`，避免 VS Code 的云主机端口转发占用 `127.0.0.1`。
 - 系统监控台：`http://localhost:3000/monitor`。`start.bat` 会在前后端就绪后自动打开监控台和首页。
+- 数据库中心：`http://localhost:3000/database`。实时查看 PostgreSQL 体积、表行数、数据覆盖与同步审计，并可一键触发采集层增量同步。
 - 新机器部署与后端分层：阅读 [docs/开发文档.md](docs/开发文档.md)。
 - 浏览全部目录：打开 `docs/项目目录.html`。该页面由 `tools/build_project_catalog.py` 根据当前文件生成。
 - 查看整理记录：阅读 `docs/整理记录-20261224.md`。
@@ -27,6 +28,7 @@ Dovish 是一个由 Next.js 前端和 FastAPI 后端组成的 A 股量化分析�
 
 - **Tushare 是核心数据源**。AkShare 运行代码、降级分支、依赖和路由已经移除。
 - **结构化数据主链路已切到云端 PostgreSQL**：`backend/scripts/sync_data.py` 负责元数据、全 A 股日线/复权/每日指标、66 只 ETF/LOF 日线、全指等权与上证指数日线和三年财务数据的幂等同步。`/sectors` 已改读 `/api/v1/sectors/overview`，查询期不访问 Tushare。
+- **数据库中心**：`/database` 每 15 秒读取 `/api/v1/database/overview`；`POST /api/v1/database/sync` 在后台按步骤调用 `IngestionService`，通过 `/api/v1/database/sync` 返回实时进度，结果写入 `ingestion_run`。
 - **资金流与妙想选股已整体移除**：后端路由、数据源、前端页面、导航、监控探针、环境变量与本地 Cookie 均已删除；新闻链路保留，包括 `/news`、`/api/global-news` 与 `/api/news/search`。
 - **旧后端已清零**：`app/legacy` 的旧算法、兼容路由和 1,800 多个旧筛选缓存全部删除；CANSLIM 的日期、板块强度、个股查询也已迁入正式 `/api/v1/screen/canslim/*`。
 - 结构化事实全部采用云端 PostgreSQL；仅保留的新闻功能使用 `core/cache.py` 做小幅 TTL 缓存，不保存业务事实。
