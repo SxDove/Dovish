@@ -34,6 +34,7 @@ import pandas as pd
 
 from app.data_sources.tushare.client import get_client
 from app.core.cache import get_cache, set_cache
+from app.services.analytics.indicators import calculate_wufu_momentum, gugu_angle as calculate_gugu_angle, gugu_angle_series, percentile_rank_scores
 
 logger = logging.getLogger(__name__)
 
@@ -183,120 +184,18 @@ def _recent_periods() -> List[str]:
 
 
 def wufu_momentum(closes: List[float], lookback: int = 20) -> Optional[Dict[str, float]]:
-    """
-    五福动量算法（与 research/五福七星/五福v6.6_小分时.py 的
-    `calculate_momentum_score` 逐行一致）。
-
-    加权最小二乘：
-        y = log(price)
-        x = 0..n
-        weights = linspace(1, 2, n)   # 越近期权重越大
-        W = weights ** 2              # 权重再平方
-        slope = Σ(W·dx·dy) / Σ(W·dx²)
-        annualized_returns = exp(slope * 250) - 1
-        r_squared = 1 - Σ(W·(y-ŷ)²) / Σ(W·(y-ȳ)²)
-        momentum_score = annualized_returns × r_squared
-
-    ⚠ 注意项目里存在两个版本：
-        - 本函数 = 五福 calculate_momentum_score（weights**2 的加权版）
-        - 另有一处 np.polyfit(x, y, 1, w=weights) 是【无 **2】的版本
-      用户明确要求用「五福的那个」，故取加权版。
-
-    取 lookback+1 根收盘价（20 日窗口用 21 根），返回 slope 供因子2使用。
-    """
-    n = lookback + 1
-    if not closes or len(closes) < n:
-        return None
-    series = [float(c) for c in closes[-n:]]
-    if any(c <= 0 for c in series):     # log 需要正值
-        return None
-
-    y = np.log(np.array(series, dtype=float))
-    x = np.arange(len(y), dtype=float)
-    weights = np.linspace(1, 2, len(y))
-    W = weights ** 2
-    W_sum = W.sum()
-
-    x_bar = float((W * x).sum() / W_sum)
-    y_bar = float((W * y).sum() / W_sum)
-    dx = x - x_bar
-    dy = y - y_bar
-    variance_x = float((W * dx ** 2).sum())
-    if variance_x == 0:
-        return {"slope": 0.0, "annualized": 0.0, "r2": 0.0, "momentum": 0.0}
-
-    slope = float((W * dx * dy).sum() / variance_x)
-    intercept = y_bar - slope * x_bar
-    annualized = math.exp(slope * 250) - 1
-    y_pred = slope * x + intercept
-    ss_res = float((weights * (y - y_pred) ** 2).sum())
-    ss_tot = float((weights * (y - y.mean()) ** 2).sum())
-    r2 = 1 - ss_res / ss_tot if ss_tot else 0.0
-
-    return {
-        "slope": slope,
-        "annualized": annualized,
-        "r2": r2,
-        "momentum": annualized * r2,
-    }
-
-
-RAD = 57.2958
+    """Compatibility wrapper; calculation lives in services.analytics."""
+    return calculate_wufu_momentum(closes, lookback)
 
 
 def gugu_angle(closes: List[float], n: int) -> Optional[float]:
-    """
-    咕咕嘎嘎均线角度斜率 A_n（TDX 移植）。
-
-    与 research/斜率研究/咕咕嘎嘎斜率公式.md 的参考实现一致：
-
-        MA_n(t)   = mean(close[t-n+1 .. t])      含今日的 n 日均线
-        MA_n(t-1) = mean(close[t-n .. t-1])      窗口整体前移一天
-        K(t)      = LN( MA_n(t) / MA_n(t-1) )    均线的对数日变化率
-        ANG_n(t)  = ATAN( K(t) × 100 ) × 57.2958 转角度（度）
-        A_n(t)    = ( ANG_n(t) + ANG_n(t-1) ) / 2   两日平滑
-
-    刻度：45° ≈ 均线日涨 1%（K=0.01 → ATAN(1) = 45°）。
-    数据要求：len(closes) >= n + 3。
-    """
-    if not closes or len(closes) < n + 3:
-        return None
-    vals = []
-    try:
-        for end in (len(closes), len(closes) - 1):
-            ma_now = float(np.mean(closes[end - n:end]))
-            ma_prev = float(np.mean(closes[end - n - 1:end - 1]))
-            k = math.log(ma_now / ma_prev) if ma_prev > 0 else 0.0
-            vals.append(math.atan(k * 100) * RAD)
-    except (ValueError, ZeroDivisionError):
-        return None
-    return (vals[0] + vals[1]) / 2.0
+    """Compatibility wrapper; calculation lives in services.analytics."""
+    return calculate_gugu_angle(closes, n)
 
 
 def _pct_rank_scores(values: List[Optional[float]]) -> List[Optional[float]]:
-    """
-    把一列原始因子值转成 0~100 的百分位评分（截面排名）。
-
-    None 保持 None。并列取平均名次。
-    """
-    idx = [i for i, v in enumerate(values) if v is not None]
-    if not idx:
-        return [None] * len(values)
-    ordered = sorted(idx, key=lambda i: values[i])
-    m = len(ordered)
-    out: List[Optional[float]] = [None] * len(values)
-    i = 0
-    while i < m:
-        j = i
-        while j + 1 < m and values[ordered[j + 1]] == values[ordered[i]]:
-            j += 1
-        # 并列取平均名次
-        avg_rank = (i + j) / 2.0
-        score = round(avg_rank / max(m - 1, 1) * 100, 1)
-        for k in range(i, j + 1):
-            out[ordered[k]] = score
-        i = j + 1
-    return out
+    """Compatibility wrapper; calculation lives in services.analytics."""
+    return percentile_rank_scores(values)
 
 
 def _recent_trade_dates(end_date: str, n: int) -> List[str]:

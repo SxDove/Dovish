@@ -16,6 +16,7 @@ import numpy as np
 from fastapi import APIRouter
 
 from app.core.paths import CACHE_DIR
+from app.services.analytics.indicators import gugu_angle_series
 from app.data_sources.tushare.client import get_client
 
 logger = logging.getLogger(__name__)
@@ -119,23 +120,8 @@ def _ma(data, p):
 
 
 def _gugu_angles(closes, n):
-    """咕咕嘎嘎斜率角度序列 A_n（度°两日平滑），与趋势分析页一致"""
-    m = len(closes)
-    out = [None] * m
-    if m < n + 3:
-        return out
-    ma = np.full(m, np.nan)
-    for i in range(n - 1, m):
-        ma[i] = float(np.mean(closes[i - n + 1:i + 1]))
-    ang = np.full(m, np.nan)
-    for i in range(n, m):
-        if ma[i - 1] > 0 and not np.isnan(ma[i]) and not np.isnan(ma[i - 1]):
-            k = np.log(ma[i] / ma[i - 1])
-            ang[i] = np.arctan(k * 100) * 57.2958
-    for i in range(n + 1, m):
-        if not np.isnan(ang[i]) and not np.isnan(ang[i - 1]):
-            out[i] = round(float((ang[i] + ang[i - 1]) / 2.0), 3)
-    return out
+    """Compatibility wrapper; calculation lives in services.analytics."""
+    return gugu_angle_series(closes, n)
 
 
 def _adjust_split(closes):

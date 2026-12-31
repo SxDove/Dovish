@@ -16,6 +16,7 @@ import numpy as np
 from fastapi import APIRouter, Query
 
 from app.core.paths import CACHE_DIR
+from app.services.analytics.indicators import gugu_angle_series
 from app.legacy.services.canslim import canslim_screen, _market_today_str, _calc_sector_rankings
 from app.data_sources.tushare.client import get_client
 
@@ -375,27 +376,9 @@ def _is_capital_flight(close, volume):
 # ═══════════════════════════════════════════════
 
 def _gugu_angles(closes, n):
-    """咕咕嘎嘎斜率角度序列 A_n (度°, 两日平滑)
-    公式: MA_n=mean(close[n..t]); K=LN(MA_t/MA_{t-1});
-          ANG=ATAN(K*100)*57.2958; A=(ANG_t+ANG_{t-1})/2
-    前 n+1 个值为 None(预热期)
-    """
-    m = len(closes)
-    out = [None] * m
-    if m < n + 3:
-        return out
-    ma = np.full(m, np.nan)
-    for i in range(n - 1, m):
-        ma[i] = float(np.mean(closes[i - n + 1:i + 1]))
-    ang = np.full(m, np.nan)
-    for i in range(n, m):
-        if ma[i - 1] > 0 and not np.isnan(ma[i]) and not np.isnan(ma[i - 1]):
-            k = np.log(ma[i] / ma[i - 1])
-            ang[i] = np.arctan(k * 100) * 57.2958
-    for i in range(n + 1, m):
-        if not np.isnan(ang[i]) and not np.isnan(ang[i - 1]):
-            out[i] = round(float((ang[i] + ang[i - 1]) / 2.0), 3)
-    return out
+    """Compatibility wrapper; calculation lives in services.analytics."""
+    return gugu_angle_series(closes, n)
+
 
 def _calc_chart_data(ts, code):
     """获取个股日线 + 计算 MA/RSI/MACD/KDJ/斜率"""

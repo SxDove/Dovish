@@ -4,7 +4,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
+import threading
+import time as clock
 from typing import Any, Callable
+from collections import deque
 
 from app.data_sources.tushare.client import get_client
 from app.data_sources.tushare.normalization import clean_value, parse_date, source_hash, to_decimal
@@ -57,8 +60,24 @@ def _text(raw: dict[str, Any], key: str, default: str = "") -> str:
 class TushareFinancialSource:
     provider = "tushare"
 
-    def __init__(self, client_factory: Callable = get_client):
+    def __init__(self, client_factory: Callable = get_client, rate_limit_per_minute: int = 180):
         self._client_factory = client_factory
+        self._rate_limit = max(1, rate_limit_per_minute)
+        self._rate_lock = threading.Lock()
+        self._call_times: deque[float] = deque()
+
+    def _wait_for_interface_limit(self) -> None:
+        """Financial APIs are capped per interface below the shared client quota."""
+        while True:
+            with self._rate_lock:
+                now = clock.monotonic()
+                while self._call_times and now - self._call_times[0] >= 60:
+                    self._call_times.popleft()
+                if len(self._call_times) < self._rate_limit:
+                    self._call_times.append(now)
+                    return
+                delay = 60 - (now - self._call_times[0]) + 0.05
+            clock.sleep(max(delay, 0.05))
 
     def fetch(self, dataset: str, ts_code: str, start_date: date, end_date: date) -> FinancialBatch:
         if dataset not in FINANCIAL_APIS:
@@ -66,6 +85,7 @@ class TushareFinancialSource:
         api = FINANCIAL_APIS[dataset]
         params = {"ts_code": ts_code, "start_date": start_date.strftime("%Y%m%d"), "end_date": end_date.strftime("%Y%m%d")}
         client = self._client_factory()
+        self._wait_for_interface_limit()
         client.wait_for_rate_limit()
         raw = getattr(client.pro, api)(**params)
         rows = [] if raw is None else raw.to_dict(orient="records")
@@ -73,16 +93,20 @@ class TushareFinancialSource:
         return FinancialBatch(dataset, self.provider, records, datetime.now(timezone.utc), {"ts_code": ts_code, "start_date": start_date.isoformat(), "end_date": end_date.isoformat(), "api": api})
 
     def _normalize_rows(self, dataset: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        if dataset == "financial_indicator":
-            best: dict[tuple[str, date, date], tuple[int, dict[str, Any]]] = {}
-            for raw in rows:
-                normalized = self._normalize(dataset, raw)
+        # Provider data can contain duplicate rows that collapse onto the same
+        # upsert key. PostgreSQL rejects a multi-row ON CONFLICT touching the
+        # same key twice, so keep the most complete snapshot deterministically.
+        best: dict[tuple, tuple[int, dict[str, Any]]] = {}
+        for raw in rows:
+            normalized = self._normalize(dataset, raw)
+            if dataset == "financial_indicator":
                 key = (normalized["ts_code"], normalized["end_date"], normalized["ann_date"])
-                score = sum(1 for value in normalized["raw_payload"].values() if value is not None)
-                if key not in best or score >= best[key][0]:
-                    best[key] = (score, normalized)
-            return [item[1] for item in best.values()]
-        return [self._normalize(dataset, raw) for raw in rows]
+            else:
+                key = (normalized["ts_code"], normalized["end_date"], normalized["ann_date"], normalized["report_type"], normalized["update_flag"])
+            score = sum(1 for value in normalized["raw_payload"].values() if value is not None)
+            if key not in best or score >= best[key][0]:
+                best[key] = (score, normalized)
+        return [item[1] for item in best.values()]
 
     def _normalize(self, dataset: str, raw_in: dict[str, Any]) -> dict[str, Any]:
         raw = {str(k): clean_value(v) for k, v in raw_in.items()}
