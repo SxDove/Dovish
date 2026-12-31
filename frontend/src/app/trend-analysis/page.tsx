@@ -54,7 +54,7 @@ export default function TrendAnalysisPage() {
 
   /* ─── 获取候选股列表 ─── */
   useEffect(() => {
-    fetch(`${API}/api/trend-analysis/stocks`)
+    fetch(`${API}/api/v1/screen/trend/stocks`)
       .then((r) => r.json())
       .then((d) => {
         const list = d.stocks || [];
@@ -436,7 +436,7 @@ export default function TrendAnalysisPage() {
             // 顺带重新拉取股池：股池文件缺失 / 后台线程被重启打断时，这里能重新发起计算（缓存命中则秒回）
             setSectorPoolReq((p) => ({ n: p.n + 1, force: false }));
             setLoading(true);
-            fetch(`${API}/api/trend-analysis/stocks`)
+            fetch(`${API}/api/v1/screen/trend/stocks`)
               .then(r => r.json()).then(d => {
                 setStocks(d.stocks || []);
                 if (d.stocks?.length) setSelectedCode(d.stocks[0].code);

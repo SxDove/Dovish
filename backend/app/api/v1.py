@@ -11,6 +11,7 @@ from app.db.session import get_db
 from app.services.data_queries import DataQueryService
 from app.services.screening.canslim import CanslimScreeningService
 from app.services.screening.smallcap import SmallcapScreeningService
+from app.services.screening.trend import TrendScreeningService
 
 router = APIRouter(prefix="/api/v1", tags=["database-query"])
 
@@ -25,6 +26,10 @@ def _smallcap_service(db: Session = Depends(get_db)) -> SmallcapScreeningService
 
 def _canslim_service(db: Session = Depends(get_db)) -> CanslimScreeningService:
     return CanslimScreeningService(db)
+
+
+def _trend_service(db: Session = Depends(get_db)) -> TrendScreeningService:
+    return TrendScreeningService(db)
 
 
 @router.get("/instruments")
@@ -92,3 +97,8 @@ def screen_smallcap(
 def screen_canslim(trade_date: date | None = None, min_score: int = Query(5, ge=0, le=8), service: CanslimScreeningService = Depends(_canslim_service)):
     """Run CANSLIM over PostgreSQL; M uses 932535.CSI equal-weight MA10 only."""
     return service.screen(trade_date=trade_date, min_score=min_score)
+
+
+@router.get("/screen/trend/stocks")
+def screen_trend_stocks(trade_date: date | None = None, min_score: int = Query(3, ge=0, le=8), service: TrendScreeningService = Depends(_trend_service)):
+    return service.get_stocks(trade_date=trade_date, min_score=min_score)

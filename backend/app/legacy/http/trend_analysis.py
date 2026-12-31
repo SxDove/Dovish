@@ -16,7 +16,10 @@ import numpy as np
 from fastapi import APIRouter, Query
 
 from app.core.paths import CACHE_DIR
+from app.db.session import SessionLocal
 from app.services.analytics.indicators import gugu_angle_series
+from app.services.analytics import technical as _technical
+from app.services.screening.trend import TrendScreeningService
 from app.legacy.services.canslim import canslim_screen, _market_today_str, _calc_sector_rankings
 from app.data_sources.tushare.client import get_client
 
@@ -64,19 +67,16 @@ def _bg_wrapper(key: str, fn, *args):
 
 @router.get("/stocks")
 def get_trend_stocks(date: str = None):
-    """读取 CANSLIM 缓存，返回评分 ≥ 3 的股票列表"""
-    result = canslim_screen(date=date)
-    # stocks_all 包含所有评分过的股票（含<5分）
-    stocks_all = result.get("stocks_all", result.get("stocks", []))
-    stocks = [s for s in stocks_all if s["score"] >= 3]
-    stocks.sort(key=lambda x: x["score"], reverse=True)
-    return {
-        "stocks": stocks,
-        "meta": {
-            "total": len(stocks),
-            "date": date or "",
-        },
-    }
+    """Compatibility adapter over PostgreSQL TrendScreeningService."""
+    chosen = None
+    if date:
+        for fmt in ("%Y%m%d", "%Y-%m-%d"):
+            try:
+                chosen = datetime.strptime(date, fmt).date(); break
+            except ValueError:
+                continue
+    with SessionLocal() as session:
+        return TrendScreeningService(session).get_stocks(trade_date=chosen, min_score=3)
 
 
 # ═══════════════════════════════════════════════
@@ -210,171 +210,23 @@ def _default_position():
 # ── 趋势强度 (0-40) ──────────────────────────
 
 def _trend_strength(close):
-    if len(close) < 60:
-        return 20
-
-    ma3 = float(np.mean(close[-3:]))
-    ma10 = float(np.mean(close[-10:]))
-    ma20 = float(np.mean(close[-20:]))
-    ma60 = float(np.mean(close[-60:]))
-    current = float(close[-1])
-
-    bull_score = 0
-    if ma3 > ma10 > ma20 > ma60:
-        bull_score = 30
-    elif ma3 > ma10 > ma20:
-        bull_score = 20
-    elif ma10 > ma20:
-        bull_score = 10
-
-    ma20_prev = float(np.mean(close[-25:-5]))
-    ma20_slope = (ma20 - ma20_prev) / ma20_prev * 100 if ma20_prev > 0 else 0
-    slope_score = max(0, min(20, (ma20_slope + 2) * 5))
-
-    bias_20 = (current - ma20) / ma20 * 100
-    if bias_20 > 5:
-        bias_score = max(0, 15 - (bias_20 - 5) * 3)
-    elif bias_20 < -5:
-        bias_score = min(20, abs(bias_20) * 2)
-    else:
-        bias_score = 15
-
-    return int(bull_score + slope_score + bias_score)
-
-
-# ── 工具: RSI / EMA ─────────────────────────
-
+    return _technical.trend_strength(close)
 def _rsi_series(close, window=14):
-    diff = np.diff(close)
-    gains = np.where(diff > 0, diff, 0)
-    losses = np.where(diff < 0, -diff, 0)
-
-    avg_gain = np.zeros_like(close)
-    avg_loss = np.zeros_like(close)
-    if len(close) > window:
-        avg_gain[window] = float(np.mean(gains[:window]))
-        avg_loss[window] = float(np.mean(losses[:window]))
-        for i in range(window + 1, len(close)):
-            avg_gain[i] = (avg_gain[i - 1] * (window - 1) + gains[i - 1]) / window
-            avg_loss[i] = (avg_loss[i - 1] * (window - 1) + losses[i - 1]) / window
-
-    rs = avg_gain / (avg_loss + 1e-8)
-    return 100 - (100 / (1 + rs))
-
-
+    return _technical.rsi_series(close, window)
 def _ema(series, period):
-    result = np.zeros_like(series)
-    result[0] = series[0]
-    multiplier = 2.0 / (period + 1)
-    for i in range(1, len(series)):
-        result[i] = (series[i] - result[i - 1]) * multiplier + result[i - 1]
-    return result
-
-
-# ── 动量疲劳 (0-30) ─────────────────────────
-
+    return _technical.ema(series, period)
 def _momentum_fatigue(close, volume):
-    if len(close) < 30:
-        return 15
-
-    price_new_high = close[-1] >= np.max(close[-10:]) * 0.998
-    vol_recent = np.mean(volume[-5:])
-    vol_prev = np.mean(volume[-10:-5])
-    volume_decline = vol_recent < vol_prev * 0.85
-
-    penalty = 0
-    if price_new_high and volume_decline:
-        penalty += 20
-
-    rsi = _rsi_series(close)
-    if len(rsi) >= 5 and not np.isnan(rsi[-1]) and not np.isnan(rsi[-5]):
-        if close[-1] > close[-5] and rsi[-1] < rsi[-5] * 0.98:
-            penalty += 15
-
-    macd_line = _ema(close, 12) - _ema(close, 26)
-    signal = _ema(macd_line, 9)
-    hist = macd_line - signal
-
-    if len(hist) >= 4 and hist[-1] > 0:
-        if hist[-1] < hist[-2] and hist[-2] < hist[-3]:
-            penalty += 10
-
-    return int(max(0, 30 - penalty))
-
-
-# ── 波动调整 (0-20 + 系数) ──────────────────
-
+    return _technical.momentum_fatigue(close, volume)
 def _true_range(high, low, close):
-    tr = np.zeros_like(close)
-    tr[0] = high[0] - low[0]
-    for i in range(1, len(close)):
-        tr[i] = max(high[i] - low[i], abs(high[i] - close[i - 1]), abs(low[i] - close[i - 1]))
-    return tr
-
-
+    return _technical.true_range(high, low, close)
 def _atr(high, low, close, period=14):
-    tr = _true_range(high, low, close)
-    atr = np.full_like(close, np.nan)
-    atr[:period] = np.mean(tr[:period])
-    for i in range(period, len(close)):
-        atr[i] = (atr[i - 1] * (period - 1) + tr[i]) / period
-    return float(atr[-1]) if not np.isnan(atr[-1]) else 0.0
-
-
+    return _technical.atr(high, low, close, period)
 def _volatility_adjust(high, low, close):
-    if len(close) < 60:
-        return 10, 1.0
-
-    atr14 = _atr(high, low, close, 14)
-    atr60 = _atr(high, low, close, 60)
-    atr_ratio = atr14 / atr60 if atr60 > 0 else 1.0
-
-    if atr_ratio < 0.8:
-        return 20, 1.0
-    elif atr_ratio > 1.5:
-        return 5, 0.5
-    elif atr_ratio > 1.2:
-        return 10, 0.75
-    else:
-        return 15, 1.0
-
-
-# ── 微观结构 (0-10) ─────────────────────────
-
+    return _technical.volatility_adjust(high, low, close)
 def _market_micro(volume):
-    if len(volume) < 5 or np.all(volume == 0):
-        return 5
-
-    cur = volume[-1]
-    ma5 = np.mean(volume[-5:])
-
-    if cur > ma5 * 1.5:
-        return 2
-    elif cur > ma5 * 1.2:
-        return 10
-    elif cur < ma5 * 0.7:
-        return 3
-    else:
-        return 8
-
-
-# ── 资金出逃检测 ────────────────────────────
-
+    return _technical.market_micro(volume)
 def _is_capital_flight(close, volume):
-    if len(close) < 4:
-        return False
-
-    down = 0
-    for i in range(-3, 0):
-        if close[i] < close[i - 1] and volume[i] > volume[i - 1] * 1.1:
-            down += 1
-    return down >= 2
-
-
-# ═══════════════════════════════════════════════
-#  K线技术数据
-# ═══════════════════════════════════════════════
-
+    return _technical.is_capital_flight(close, volume)
 def _gugu_angles(closes, n):
     """Compatibility wrapper; calculation lives in services.analytics."""
     return gugu_angle_series(closes, n)
