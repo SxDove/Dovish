@@ -69,10 +69,10 @@ const FRONTEND_ITEMS: FrontendItem[] = [
   { id: "smallcap", label: "小市值", path: "/smallcap", method: "HEAD", kind: "页面", description: "小市值筛选" },
   { id: "technical", label: "技术", path: "/technical", method: "HEAD", kind: "页面", description: "CANSLIM 技术评分" },
   { id: "news", label: "新闻", path: "/news", method: "HEAD", kind: "页面", description: "市场与个股资讯" },
-  { id: "chat", label: "聊天", path: "/chat", method: "HEAD", kind: "页面", description: "AI 量化助手" },
+  { id: "agent", label: "Agent", path: "/agent", method: "HEAD", kind: "页面", description: "投研 Agent 工作台" },
   { id: "monitor", label: "监控台", path: "/monitor", method: "HEAD", kind: "页面", description: "系统与接口监控" },
   { id: "news-api", label: "新闻搜索代理", path: "/api/news/search?stock_code=600519&limit=1", displayPath: "/api/news/search", method: "GET", kind: "接口", description: "Next.js 转发到后端新闻接口", timeoutMs: 25_000 },
-  { id: "chat-api", label: "聊天代理", path: "/api/chat", method: "POST", kind: "接口", description: "POST 接口，有真实聊天请求时才验证", passive: true },
+  { id: "agent-api", label: "Agent 代理", path: "/api/agent", method: "POST", kind: "接口", description: "POST 接口，有真实 Agent 请求时才验证", passive: true },
 ];
 
 const STATUS_META: Record<ProbeStatus | "unknown", { label: string; badge: string; dot: string; row: string }> = {

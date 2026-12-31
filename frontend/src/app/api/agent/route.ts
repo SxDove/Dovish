@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 
-// 服务端路由，后端在本地运行
+// Agent 模型网关：服务端路由，后端在本地运行
 const API = "http://127.0.0.1:8000";
 
 const client = new OpenAI({
@@ -8,7 +8,7 @@ const client = new OpenAI({
   baseURL: process.env.DEEPSEEK_BASE_URL,
 });
 
-const SYSTEM_PROMPT = `你是一个A股量化分析助手，名叫 Dovish。你非常了解中国A股市场和技术分析。
+const SYSTEM_PROMPT = `你是 Dovish 的 A 股量化投研 Agent。你非常了解中国A股市场和技术分析。
 
 ## 报告输出格式（重要）
 
@@ -274,7 +274,7 @@ export async function POST(req: Request) {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
-    console.error("Chat API error:", message);
+    console.error("Agent API error:", message);
 
     if (message.includes("401") || message.includes("unauthorized") || message.includes("Unauthorized")) {
       return Response.json({ error: "API 密钥认证失败，请检查 DEEPSEEK_API_KEY" }, { status: 401 });

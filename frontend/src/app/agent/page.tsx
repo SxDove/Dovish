@@ -119,7 +119,7 @@ function MarkdownContent({ content, isStreaming }: { content: string; isStreamin
   );
 }
 
-export default function ChatPage() {
+export default function AgentPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [status, setStatus] = useState<Status>("idle");
@@ -162,7 +162,7 @@ export default function ChatPage() {
     abortRef.current = controller;
 
     try {
-      const res = await fetch("/api/chat", {
+      const res = await fetch("/api/agent", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: [...historySnapshot, userMsg] }),
@@ -226,8 +226,8 @@ export default function ChatPage() {
           {messages.length === 0 && (
             <div className="text-center pt-20 pb-12">
               <div className="text-5xl mb-3">🕊️</div>
-              <h2 className="text-lg font-semibold">Dovish AI</h2>
-              <p className="text-sm text-accent-light mt-1">A 股量化分析助手</p>
+              <h2 className="text-lg font-semibold">Dovish Agent</h2>
+              <p className="text-sm text-accent-light mt-1">A 股量化投研智能体</p>
             </div>
           )}
 
@@ -292,7 +292,7 @@ export default function ChatPage() {
           <input
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder="输入股票代码或问题…"
+            placeholder="输入研究问题、股票代码或任务…"
             className="flex-1 rounded-xl border border-border bg-background px-4 py-2.5 text-sm outline-none disabled:opacity-40"
             disabled={isBusy}
           />

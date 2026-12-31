@@ -14,7 +14,7 @@ const navItems = [
   { href: "/smallcap", label: "小市值" },
   { href: "/technical", label: "技术" },
   { href: "/news", label: "新闻" },
-  { href: "/chat", label: "聊天" },
+  { href: "/agent", label: "Agent" },
   { href: "/monitor", label: "监控" },
 ];
 
