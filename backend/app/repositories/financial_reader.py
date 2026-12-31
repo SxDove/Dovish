@@ -71,6 +71,13 @@ class SqlFinancialRepository:
         stmt = select(IncomeStatement.ts_code, IncomeStatement.end_date, IncomeStatement.net_income_attributable_cny).where(IncomeStatement.ts_code.in_(codes), IncomeStatement.end_date >= start_date, IncomeStatement.available_at <= as_of, func.to_char(IncomeStatement.end_date, "MMDD") == "1231").order_by(IncomeStatement.ts_code, IncomeStatement.end_date, IncomeStatement.update_flag.desc(), IncomeStatement.ann_date.desc())
         return list(self.session.execute(stmt))
 
+    def get_quarterly_income_points(self, codes: list[str], as_of: datetime, start_date: date) -> list:
+        """Cumulative attributable profit for every available report period."""
+        if not codes:
+            return []
+        stmt = select(IncomeStatement.ts_code, IncomeStatement.end_date, IncomeStatement.net_income_attributable_cny).where(IncomeStatement.ts_code.in_(codes), IncomeStatement.end_date >= start_date, IncomeStatement.available_at <= as_of).order_by(IncomeStatement.ts_code, IncomeStatement.end_date.desc(), IncomeStatement.update_flag.desc(), IncomeStatement.ann_date.desc())
+        return list(self.session.execute(stmt))
+
     def synced_codes(self, dataset: str, start_date: date, target_end_date: date | None = None) -> set[str]:
         model = _MODELS.get(dataset)
         if model is None:

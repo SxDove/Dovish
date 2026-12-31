@@ -11,7 +11,7 @@ from app.repositories.market_reader import SqlMarketRepository
 from app.repositories.metadata_reader import SqlMetadataRepository
 from app.services.analytics.canslim import (
     AVG_GROWTH_MIN, C_GROWTH_MIN, MAX_MARKET_CAP, MIN_MARKET_CAP, ROE_MIN,
-    calculate_25day_momentum, calculate_annual_net_income_cagr, calculate_ibd_return,
+    calculate_25day_momentum, calculate_annual_net_income_cagr, calculate_ibd_return, calculate_latest_quarter_profit_qoq,
     percentile_ranks, score_canslim,
 )
 
@@ -130,10 +130,6 @@ class CanslimScreeningService:
         financial = {}
         for code, rows in by_code.items():
             fin = {}
-            for row in rows:
-                raw_yoy = _f(row.q_profit_yoy, 0.0)
-                if raw_yoy != 0:
-                    fin["np_cut_yoy"] = round(raw_yoy, 2); break
             annual = [row for row in rows if row.end_date.month == 12 and row.end_date.day == 31 and row.roe_pct is not None]
             roe_row = annual[0] if annual else next((row for row in rows if row.roe_pct is not None), None)
             if roe_row:
@@ -151,11 +147,23 @@ class CanslimScreeningService:
             fin["avg_growth_5yr"] = cagr["value_pct"]
             fin["cagr_years"] = cagr["years"]
             fin["cagr_note"] = cagr["note"]
+        quarterly_points = self.financial.get_quarterly_income_points(codes, as_of, fin_start)
+        quarterly_values = {}
+        for row in quarterly_points:
+            bucket = quarterly_values.setdefault(row.ts_code, {})
+            if row.end_date not in bucket and row.net_income_attributable_cny is not None:
+                bucket[row.end_date] = _f(row.net_income_attributable_cny)
+        for code, fin in financial.items():
+            qoq = calculate_latest_quarter_profit_qoq(list(quarterly_values.get(code, {}).items()))
+            fin["profit_qoq_pct"] = qoq.get("value_pct")
+            for key in ("latest_end_date", "previous_end_date", "latest_single_quarter_cny", "previous_single_quarter_cny"):
+                if key in qoq:
+                    fin[key] = qoq[key]
         # Negative gate, then C or A or loose A.
-        financial = {code: fin for code, fin in financial.items() if not ((fin.get("roe") is not None and fin["roe"] < 0) or (fin.get("np_cut_yoy") is not None and fin["np_cut_yoy"] < 0) or (fin.get("avg_growth_5yr") is not None and fin["avg_growth_5yr"] < 0))}
+        financial = {code: fin for code, fin in financial.items() if not ((fin.get("roe") is not None and fin["roe"] < 0) or (fin.get("profit_qoq_pct") is not None and fin["profit_qoq_pct"] < 0) or (fin.get("avg_growth_5yr") is not None and fin["avg_growth_5yr"] < 0))}
         kept = []
         for code, fin in financial.items():
-            eps, roe, growth = fin.get("np_cut_yoy"), fin.get("roe"), fin.get("avg_growth_5yr")
+            eps, roe, growth = fin.get("profit_qoq_pct"), fin.get("roe"), fin.get("avg_growth_5yr")
             c_pass = eps is not None and eps >= C_GROWTH_MIN
             a_pass = roe is not None and roe >= ROE_MIN and growth is not None and growth >= AVG_GROWTH_MIN
             a_loose = eps is not None and eps > 15 and roe is not None and roe > 10 and growth is not None and growth > 10

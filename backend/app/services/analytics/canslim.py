@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from datetime import date
 import numpy as np
 
 C_GROWTH_MIN = 25.0
@@ -65,13 +66,48 @@ def calculate_annual_net_income_cagr(values_ascending: list[float]) -> dict:
     return {"value_pct": round(cagr * 100, 2), "years": years, "note": f"按{years}个年度增长区间计算"}
 
 
+def calculate_latest_quarter_profit_qoq(cumulative_points: list[tuple]) -> dict:
+    """Derive single-quarter attributable profit from cumulative reports and compare with prior quarter.
+
+    ``cumulative_points`` contains ``(end_date, cumulative_profit_cny)``.
+    Q1 is cumulative; Q2/Q3/Q4 subtract the immediately preceding cumulative report.
+    """
+    by_date = {}
+    for end_date, value in sorted(cumulative_points):
+        if value is not None and end_date not in by_date:
+            by_date[end_date] = float(value)
+    dates = sorted(by_date, reverse=True)
+    if len(dates) < 2:
+        return {"value_pct": None, "note": "季度利润表不足两期"}
+
+    def single_quarter(end_date):
+        month = end_date.month
+        cumulative = by_date.get(end_date)
+        if cumulative is None:
+            return None
+        if month == 3:
+            return cumulative
+        prior_day = {6: (3, 31), 9: (6, 30), 12: (9, 30)}.get(month)
+        if prior_day is None:
+            return None
+        prior_date = date(end_date.year, prior_day[0], prior_day[1])
+        prior = by_date.get(prior_date)
+        return None if prior is None else cumulative - prior
+
+    latest_date, previous_date = dates[0], dates[1]
+    latest, previous = single_quarter(latest_date), single_quarter(previous_date)
+    if latest is None or previous is None or previous == 0:
+        return {"value_pct": None, "latest_end_date": latest_date.isoformat(), "previous_end_date": previous_date.isoformat(), "note": "累计利润不足或上季单季利润为0"}
+    return {"value_pct": round((latest - previous) / abs(previous) * 100, 2), "latest_end_date": latest_date.isoformat(), "previous_end_date": previous_date.isoformat(), "latest_single_quarter_cny": round(latest, 2), "previous_single_quarter_cny": round(previous, 2), "note": "单季度归母净利润相对上一季报的环比增速"}
+
+
 def score_canslim(code, name, circ_mv, turnover, rps, market_ok, fin, chart, industry="", top_sectors=None, sector_rps=50, sector_rank=0, sector_count=0):
     score = 0
     d = {}
     top_sectors = top_sectors or set()
-    eps_growth = fin.get("np_cut_yoy")
+    eps_growth = fin.get("profit_qoq_pct", fin.get("np_cut_yoy"))
     c_pass = eps_growth is not None and eps_growth >= C_GROWTH_MIN
-    d["C"] = {"pass": c_pass, "value": f"{eps_growth:.2f}%" if eps_growth is not None else "暂无", "desc": "当季扣非净利润同比增速", "threshold": f"≥ {C_GROWTH_MIN}%", "detail": eps_growth}
+    d["C"] = {"pass": c_pass, "value": f"{eps_growth:.2f}%" if eps_growth is not None else "暂无", "desc": "单季度归母净利润环比增速（相对上一季报）", "threshold": f"≥ {C_GROWTH_MIN}%", "detail": eps_growth, "profit_qoq_pct": eps_growth, **({"latest_end_date": fin.get("latest_end_date"), "previous_end_date": fin.get("previous_end_date"), "latest_single_quarter_cny": fin.get("latest_single_quarter_cny"), "previous_single_quarter_cny": fin.get("previous_single_quarter_cny")} if "latest_end_date" in fin else {})}
     score += int(c_pass)
     roe, avg_growth = fin.get("roe"), fin.get("avg_growth_5yr")
     a_pass = roe is not None and roe >= ROE_MIN and avg_growth is not None and avg_growth >= AVG_GROWTH_MIN
