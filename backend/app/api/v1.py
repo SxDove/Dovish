@@ -109,6 +109,24 @@ def screen_canslim(trade_date: date | None = None, min_score: int = Query(5, ge=
     return service.screen(trade_date=trade_date, min_score=min_score)
 
 
+@router.get("/screen/canslim/dates")
+def canslim_dates(limit: int = Query(15, ge=1, le=100), service: CanslimScreeningService = Depends(_canslim_service)):
+    """Return recent database trade dates available to the CANSLIM page."""
+    return service.available_dates(limit=limit)
+
+
+@router.get("/screen/canslim/sectors")
+def canslim_sectors(trade_date: date | None = None, service: CanslimScreeningService = Depends(_canslim_service)):
+    """Return industry strength rankings from the PostgreSQL CANSLIM scan."""
+    return service.sector_rankings(trade_date=trade_date)
+
+
+@router.get("/screen/canslim/lookup/{code}")
+def canslim_lookup(code: str, trade_date: date | None = None, service: CanslimScreeningService = Depends(_canslim_service)):
+    """Look up one stock in the PostgreSQL CANSLIM scan result."""
+    return service.lookup(code, trade_date=trade_date)
+
+
 @router.get("/screen/trend/stocks")
 def screen_trend_stocks(trade_date: date | None = None, min_score: int = Query(3, ge=0, le=8), service: TrendScreeningService = Depends(_trend_service)):
     return service.get_stocks(trade_date=trade_date, min_score=min_score)

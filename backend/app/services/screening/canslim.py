@@ -217,3 +217,28 @@ class CanslimScreeningService:
             "sector_rankings": {name: sector_returns[name] for name in sectors_sorted[:30]}, "top_sectors": sorted(top_sectors),
             "data_source": "postgresql", "from_cache": False,
         }}
+
+    def available_dates(self, limit: int = 15) -> dict:
+        """Return recent trade dates that actually contain A-share prices."""
+        dates = sorted(self.market.existing_trade_dates("daily_price", date(2025, 1, 1), date.today()), reverse=True)[:limit]
+        return {
+            "dates": [{"date": item.strftime("%Y%m%d"), "cached_at": item.isoformat(), "elapsed": 0, "count": None} for item in dates],
+            "source": "postgresql",
+        }
+
+    def lookup(self, code: str, trade_date: date | None = None) -> dict:
+        """Look up one normalized stock code in the current CANSLIM scan result."""
+        normalized = code.strip().upper()
+        if "." not in normalized:
+            normalized += ".SH" if normalized.startswith(("6", "9")) else ".SZ"
+        result = self.screen(trade_date=trade_date)
+        for stock in result.get("stocks_all", []):
+            if stock.get("ts_code") == normalized:
+                meta = result["meta"]
+                return {"found": True, "stock": stock, "meta": meta, "cache_date": meta.get("trade_date")}
+        return {"found": False, "code": code, "msg": "该股票未通过当前 CANSLIM 财务与过滤门控"}
+
+    def sector_rankings(self, trade_date: date | None = None) -> dict:
+        """Return industry strength rankings calculated by the CANSLIM scan."""
+        meta = self.screen(trade_date=trade_date).get("meta", {})
+        return {"rankings": meta.get("sector_rankings", {}), "top_sectors": meta.get("top_sectors", []), "source": "postgresql"}

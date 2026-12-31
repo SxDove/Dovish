@@ -1,8 +1,7 @@
-"""SQLAlchemy session foundation for the new PostgreSQL data layer.
+"""SQLAlchemy session foundation for the PostgreSQL data layer.
 
-Nothing in the legacy endpoints imports this module yet, so the application can
-still run while PostgreSQL is not started. New repositories and ingestion jobs
-must use get_db()/SessionLocal instead of opening ad-hoc database connections.
+All formal read/write paths use ``get_db()``/``SessionLocal`` rather than
+opening ad-hoc database connections.
 """
 from __future__ import annotations
 

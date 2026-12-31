@@ -22,13 +22,13 @@ const SYSTEM_PROMPT = `你是一个A股量化分析助手，名叫 Dovish。你�
 | 维度 | 结果 | 数值（门槛） |
 | :--- | :---: | :--- |
 | **C** 盈利增速 | ✅/❌ | **xx%**（≥25%） |
-| **A** 长期价值 | ✅/❌ | ROE=**xx%**（≥17%），5年均=**xx%**（≥25%） |
+| **A** 长期价值 | ✅/❌ | ROE=**xx%**（≥17%），可得年度CAGR=**xx%**（≥25%） |
 | **N** 形态突破 | ✅/❌ | 距52周高=**xx%**（≥85%） |
 | **S** 市值适中 | ✅/❌ | **xx亿**（50~500亿） |
 | **L** 相对强度 | ✅/❌ | RPS=**xx**（≥80） |
 | **I** 机构关注 | ✅/❌ | 换手率=**xx%**（2%~15%） |
 | **G** 板块强度 | ✅/❌ | 行业=xx |
-| **M** 大势 | ✅/❌ | 沪深300 vs 200日均线 |
+| **M** 大势 | ✅/❌ | 全指等权 932535.CSI vs MA10 |
 | **总分** | **X/8** | **优秀/良好/一般** |
 
 > 析：达标项用数据说话，不达标项点明差多少及影响。
@@ -48,14 +48,14 @@ const SYSTEM_PROMPT = `你是一个A股量化分析助手，名叫 Dovish。你�
 - 只有综合研判可以有一句主观判断
 
 ## CANSLIM 评分标准
-- C: 扣非净利润同比 ≥ 25%
-- A: ROE ≥ 17% 且 5年平均增速 ≥ 25%
+- C: 最新单季归母净利润相对上一季报的环比增速 ≥ 25%
+- A: ROE ≥ 17% 且可得年度归母净利润 CAGR ≥ 25%（通常 3 个年报点、2 个增长区间）
 - N: 股价接近52周新高(≥85%)
 - S: 流通市值 50~500亿（亮灯条件，筛选范围 50亿~3000亿）
 - L: RPS ≥ 80
 - I: 换手率 2%~15%
 - G: 行业在5/10/20日板块涨幅前6
-- M: 沪深300 > 200日均线
+- M: 全指等权 932535.CSI > MA10
 
 ## CANSLIM 全量过滤流程（技术页后台运行）
 系统每天全市场扫描一次，过滤链条如下：
@@ -66,9 +66,9 @@ const SYSTEM_PROMPT = `你是一个A股量化分析助手，名叫 Dovish。你�
 ④ 成交额 ≥ 4 亿（排除流动性不足）
 ⑤ 市值范围：**50亿 ~ 3000亿**（筛选入围），S维度亮灯条件为 **50亿 ~ 500亿**
 ⑥ RPS 计算：IBD 三窗口加权（**250d×63% + 125d×21% + 50d×16%**），全市场排名
-⑦ RPS 过滤：只保留 RPS ≥ **50**（前50%，去掉后一半）
+⑦ RPS 过滤：每个行业内只保留 RPS 前 **50%** 的股票
 ⑧ G 板块过滤：只保留行业在板块涨幅 **前30** 的股票
-⑨ 财务门控：ROE、扣非净利润同比、5年CAGR任一为负 → 剔除
+⑨ 财务门控：ROE、最新单季归母净利润环比增速、可得年度归母净利润 CAGR 任一为负 → 剔除
 ⑩ 8维度逐只打分，按总分降序排列
 ⑪ 展示 Top 20
 
@@ -76,11 +76,11 @@ const SYSTEM_PROMPT = `你是一个A股量化分析助手，名叫 Dovish。你�
 - **覆盖范围**：通过 ①~⑤ 硬性条件后的候选池大小
 - **RPS 基数**：全市场排名基准数
 - **通过筛选**：score ≥ 3 的股票数
-- **高分股票**：score ≥ 4 的股票数
+- **高分股票**：score ≥ 5 的股票数
 - **最终展示**：Top N 展示只数
 
 ## 注意事项
-- 数据来自项目系统（Tushare + 东方财富），财务数据有延迟
+- 行情与财务数据来自项目云端 PostgreSQL（由 Tushare 同步），财务数据有延迟
 - RPS 基于 250/125/50 日三窗口加权
 - 不构成投资建议`;
 
@@ -120,65 +120,76 @@ async function fetchWithTimeout(url: string, ms: number): Promise<Response> {
   }
 }
 
-/** 构建市场上下文 */
+interface CanslimDetail {
+  pass?: boolean;
+  value?: string | number;
+  roe?: string | number;
+  avg_growth_5yr?: string | number;
+  near_high_ratio?: number;
+  gain_from_low?: number;
+}
+
+interface CanslimStock {
+  code: string;
+  name: string;
+  score: number;
+  price?: number | null;
+  change_pct?: number | null;
+  industry?: string;
+  details: Record<string, CanslimDetail> & { RPS?: number };
+}
+
+interface CanslimScreen {
+  stocks?: CanslimStock[];
+  meta?: {
+    sector_rankings?: Record<string, { d5: number; d10: number; d20: number; avg: number }>;
+    market_trend?: { index_name?: string; state?: string; current?: number; ma10?: number; tip?: string };
+  };
+}
+
+/** 构建市场上下文：只调用正式 PostgreSQL API。 */
 async function buildMarketContext(): Promise<string> {
-  const results = await Promise.allSettled([
-    // 1. CANSLIM + 板块
-    (async () => {
-      const [screenRes, sectorRes] = await Promise.all([
-        fetchWithTimeout(`${API}/api/canslim/screen`, 5000),
-        fetchWithTimeout(`${API}/api/canslim/sectors`, 5000),
-      ]);
-      const lines: string[] = [];
-      if (screenRes.ok) {
-        const screen = await screenRes.json();
-        const stocks = (screen.stocks || []).slice(0, 10);
-        if (stocks.length > 0) {
-          lines.push("### CANSLIM Top 10（含详细信息）");
-          stocks.forEach((s: any) => {
-            const d = s.details || {};
-            const dims = ["C","A","N","S","L","I","G","M"].map(k => d[k]?.pass ? "✅" : "❌").join("");
-            const cVal = d.C?.value ?? "-";
-            const aRoe = d.A?.roe ?? "-";
-            const aAvg5 = d.A?.avg_growth_5yr ?? "-";
-            const nRatio = d.N?.near_high_ratio != null ? `${(d.N.near_high_ratio*100).toFixed(0)}%` : "-";
-            const gainLow = d.N?.gain_from_low != null ? `${(d.N.gain_from_low*100).toFixed(1)}%` : "-";
-            lines.push(
-              `- **${s.name}**(${s.code}) 评分=${s.score}/8 ${dims}` +
-              ` | 价格=${s.price ?? "-"} 涨跌=${s.change_pct != null ? `${s.change_pct > 0 ? "+" : ""}${s.change_pct}%` : "-"}` +
-              ` | C=${cVal} A(ROE=${aRoe},5yr=${aAvg5}) N(高=${nRatio},低=${gainLow})` +
-              ` | RPS=${d.RPS ?? "-"} 市值=${d.S?.value ?? "-"} 换手=${d.I?.value ?? "-"} 行业=${s.industry}`
-            );
-          });
-        }
-      }
-      if (sectorRes.ok) {
-        const sectors = await sectorRes.json();
-        const rankings = sectors.rankings || {};
-        if (rankings["5日"]) {
-          lines.push("### 5日板块涨幅 Top 3");
-          rankings["5日"].slice(0, 3).forEach(([name, val]: [string, number]) => {
-            lines.push(`- ${name}: ${val > 0 ? "+" : ""}${val}%`);
-          });
-        }
-      }
-      return lines.join("\n");
-    })(),
-
-    // 2. CANSLIM 市场状态
-    (async () => {
-      const res = await fetchWithTimeout(`${API}/api/canslim/status`, 3000);
-      if (!res.ok) return "";
-      const data = await res.json();
-      return data.market_health ? `### 大势\n- 沪深300 vs 200日均线: ${data.market_health}` : "";
-    })(),
-  ]);
-
-  const parts = results
-    .map(r => r.status === "fulfilled" ? r.value : "")
-    .filter(Boolean);
-
-  return parts.length > 0 ? parts.join("\n\n") : "";
+  try {
+    const res = await fetchWithTimeout(`${API}/api/v1/screen/canslim`, 30000);
+    if (!res.ok) return "";
+    const screen = await res.json() as CanslimScreen;
+    const lines: string[] = [];
+    const stocks = (screen.stocks || []).slice(0, 10);
+    if (stocks.length > 0) {
+      lines.push("### CANSLIM Top 10（含详细信息）");
+      stocks.forEach((s) => {
+        const d = s.details || {};
+        const dims = ["C", "A", "N", "S", "L", "I", "G", "M"].map(k => d[k]?.pass ? "✅" : "❌").join("");
+        const cVal = d.C?.value ?? "-";
+        const aRoe = d.A?.roe ?? "-";
+        const aCagr = d.A?.avg_growth_5yr ?? "-";
+        const nRatio = d.N?.near_high_ratio != null ? `${(d.N.near_high_ratio * 100).toFixed(0)}%` : "-";
+        const gainLow = d.N?.gain_from_low != null ? `${(d.N.gain_from_low * 100).toFixed(1)}%` : "-";
+        lines.push(
+          `- **${s.name}**(${s.code}) 评分=${s.score}/8 ${dims}` +
+          ` | 价格=${s.price ?? "-"} 涨跌=${s.change_pct != null ? `${s.change_pct > 0 ? "+" : ""}${s.change_pct}%` : "-"}` +
+          ` | C=${cVal} A(ROE=${aRoe},CAGR=${aCagr}) N(高=${nRatio},低=${gainLow})` +
+          ` | RPS=${d.RPS ?? "-"} 市值=${d.S?.value ?? "-"} 换手=${d.I?.value ?? "-"} 行业=${s.industry}`
+        );
+      });
+    }
+    const rankings = screen.meta?.sector_rankings || {};
+    const top5d = Object.entries(rankings)
+      .map(([name, values]) => [name, values.d5] as [string, number])
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3);
+    if (top5d.length > 0) {
+      lines.push("### 5日板块涨幅 Top 3");
+      top5d.forEach(([name, val]) => lines.push(`- ${name}: ${val > 0 ? "+" : ""}${val.toFixed(2)}%`));
+    }
+    const market = screen.meta?.market_trend;
+    if (market?.state) {
+      lines.push(`### 大势\n- ${market.index_name || "全指等权"}: ${market.state}${market.tip ? `（${market.tip}）` : ""}`);
+    }
+    return lines.join("\n");
+  } catch {
+    return "";
+  }
 }
 
 export async function POST(req: Request) {

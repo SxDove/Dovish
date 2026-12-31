@@ -425,7 +425,7 @@ export default function MonitorPage() {
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="后端服务" value={backendUp === true ? "在线" : backendUp === false ? "离线" : "连接中"} sub={backendUp === true ? "监控接口 " + fmtLatency(backendLatency) : backendError ?? "正在请求 /api/monitor/status"} tone={backendUp === true ? "green" : backendUp === false ? "red" : "slate"} />
-        <StatCard label="核心探针" value={stats.coreHealthy + " / " + (stats.core.length || 9)} sub="本地轻量接口，每 10 秒自动检查" tone={stats.core.length > 0 && stats.coreHealthy === stats.core.length ? "green" : stats.core.length > 0 ? "red" : "slate"} />
+        <StatCard label="核心探针" value={stats.coreHealthy + " / " + (stats.core.length || 4)} sub="轻量只读接口，每 10 秒自动检查" tone={stats.core.length > 0 && stats.coreHealthy === stats.core.length ? "green" : stats.core.length > 0 ? "red" : "slate"} />
         <StatCard label="后端接口" value={checkedRoutes + " / " + (routes.length || "—")} sub={stats.healthy + " 正常 · " + stats.issues + " 异常 · " + stats.unknown + " 待实测"} tone={backendUp === false || stats.issues > 0 ? "red" : stats.warnings > 0 ? "amber" : checkedRoutes > 0 ? "green" : "blue"} />
         <StatCard label="前端页面" value={stats.frontHealthy + " / " + (stats.frontChecked || 12)} sub={frontendLoading ? "正在由浏览器逐个检查…" : "页面探活每 30 秒自动更新"} tone={stats.frontChecked > 0 && stats.frontHealthy === stats.frontChecked ? "green" : stats.frontChecked > 0 ? "red" : "slate"} />
       </section>
@@ -550,9 +550,9 @@ export default function MonitorPage() {
 
       <section className="grid gap-3 md:grid-cols-3">
         {[
-          { n: "01", title: "核心探针", desc: "每 10 秒检查后端健康与扫描状态，不访问外部行情源。" },
+          { n: "01", title: "核心探针", desc: "每 10 秒检查后端健康、云端数据库只读访问与 CANSLIM 可用交易日，不访问外部行情源。" },
           { n: "02", title: "业务数据探针", desc: "每 60 秒检查快讯与新闻等只读接口，结果在后端缓存一分钟。" },
-          { n: "03", title: "被动观测", desc: "全市场扫描、研报生成、强制刷新和 POST 接口不自动触发；页面真实调用后自动记录状态与耗时。" },
+          { n: "03", title: "被动观测", desc: "全市场扫描、个股诊断与 POST 接口不自动触发；页面真实调用后自动记录状态与耗时。" },
         ].map((item) => (
           <div key={item.n} className="rounded-2xl border border-border/80 bg-white/70 p-4">
             <div className="font-mono text-[10px] font-bold tracking-[0.16em] text-emerald-600">{item.n}</div>

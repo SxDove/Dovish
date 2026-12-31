@@ -1,4 +1,4 @@
-"""Application service for stock news: fetch, filter, cache, and shape output."""
+"""Application services for retained stock and global news features."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -6,14 +6,25 @@ import logging
 from typing import Any
 
 from app.core.cache import get_cache, set_cache
+from app.data_sources.eastmoney.global_news import EastmoneyGlobalNewsSource
 from app.data_sources.tushare.news import TushareNewsSource
 
 logger = logging.getLogger(__name__)
 
 
 class NewsService:
-    def __init__(self, source: TushareNewsSource | None = None):
+    def __init__(self, source: TushareNewsSource | None = None, global_source: EastmoneyGlobalNewsSource | None = None):
         self.source = source or TushareNewsSource()
+        self.global_source = global_source or EastmoneyGlobalNewsSource()
+
+    def get_global_news(self, limit: int = 50, category: str = "") -> dict[str, Any]:
+        """Fetch Eastmoney 7x24 flashes while preserving the existing API contract."""
+        try:
+            items = self.global_source.fetch_global_news(limit=limit, category=category)
+            return {"news": items, "total": len(items)}
+        except Exception as exc:
+            logger.exception("全球资讯获取失败")
+            return {"error": str(exc), "news": [], "total": 0}
 
     def search_stock_news(self, stock_code: str, stock_name: str = "", limit: int = 10) -> dict[str, Any]:
         """Search recent major news for one stock using only Tushare."""

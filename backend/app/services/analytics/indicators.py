@@ -1,4 +1,4 @@
-"""Pure deterministic market indicators shared by services and legacy adapters."""
+"""Pure deterministic market indicators shared by screening services."""
 from __future__ import annotations
 
 import math

@@ -68,7 +68,7 @@ class TrendScreeningService:
             return {"version": 3, "code": code, "error": f"数据库无 {ts_code} 行情"}
         dates = [row.trade_date.strftime("%Y%m%d") for row in rows]
         op, hi, lo, cl = (np.array([_f(getattr(row, key)) for row in rows]) for key in ("open_price_cny", "high_price_cny", "low_price_cny", "close_price_cny"))
-        # Legacy analytics expects Tushare volume in hands; canonical storage is shares.
+        # Existing analytics expects volume in hands; canonical storage is shares.
         vo = np.array([_f(row.volume_shares) / 100 for row in rows])
         chart = chart_analysis(dates, op, hi, lo, cl, vo)
         micro = micro_analysis(op, hi, lo, cl, vo)

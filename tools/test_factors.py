@@ -6,7 +6,10 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend", ".env"))
 
 import numpy as np
-from app.legacy.services.smallcap import wufu_momentum, gugu_angle, _pct_rank_scores, smallcap_screen
+from app.db.session import SessionLocal
+from app.services.analytics.indicators import calculate_wufu_momentum as wufu_momentum
+from app.services.analytics.indicators import gugu_angle, percentile_rank_scores as _pct_rank_scores
+from app.services.screening.smallcap import SmallcapScreeningService
 
 RAD = 57.2958
 
@@ -73,7 +76,8 @@ print("  _pct_rank_scores([1,None,3])  =", _pct_rank_scores([1,None,3]))
 print("  _pct_rank_scores([2,2,3])     =", _pct_rank_scores([2,2,3]), "(并列取平均名次)")
 
 print("\n=== 6) 端到端 ===")
-res = smallcap_screen(force_refresh=True, max_fetch=200)
+with SessionLocal() as session:
+    res = SmallcapScreeningService(session).screen(max_fetch=200)
 m, rows = res["meta"], res["stocks"]
 print(f"命中 {m['matched']} | 算出评分 {m.get('score_calc')} | 因K线不足留空 {m.get('gain_dropped')}")
 

@@ -18,7 +18,7 @@ EMPTY_FACTORS: dict[str, Any] = {
 
 
 def estimate_deducted_net_profit(raw: dict[str, Any]) -> float | None:
-    """Legacy approximation retained for threshold screening, in CNY."""
+    """Approximation retained for threshold screening, in CNY."""
     def value(key: str) -> float:
         item = raw.get(key)
         return float(item) if item not in (None, "") else 0.0

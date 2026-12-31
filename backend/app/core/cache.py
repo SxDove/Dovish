@@ -1,9 +1,4 @@
-"""
-文件缓存工具
-
-所有缓存存储在 backend/data/cache/ 目录下
-每个 key 一个 json 文件，带时间戳用于 TTL 判断
-"""
+"""Small TTL cache for retained news features stored under backend/data/cache."""
 
 import json
 import time
@@ -15,11 +10,7 @@ from app.core.paths import CACHE_DIR
 logger = logging.getLogger(__name__)
 
 # 默认 TTL（秒）
-DEFAULT_TTL = {
-    "hot_stocks": 120,        # 热门股票：2分钟
-    "gnn_propagation": 120,   # GNN传导：2分钟
-    "stock_news": 600,        # 个股新闻：10分钟
-}
+DEFAULT_TTL = {"stock_news": 600}
 
 
 def cache_path(key: str) -> Path:

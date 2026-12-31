@@ -1,9 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getApiUrl } from "@/lib/get-api-url";
 import { getJson } from "@/lib/api/client";
-const API = getApiUrl();
 
 /* ─── 类型 ─────────────────────────────────── */
 interface ScoreDetail {
@@ -59,7 +57,22 @@ interface Meta {
   market_count?: number;
   market_tip?: string;
   filter_stats?: Record<string, number>;
-  sector_rankings?: Record<string, any>;
+  sector_rankings?: Record<string, { d5: number; d10: number; d20: number; avg: number }>;
+}
+
+interface AvailableDate {
+  date: string;
+  cached_at: string;
+  elapsed: number;
+  count: number | null;
+}
+
+interface LookupResponse {
+  found: boolean;
+  stock?: StockItem;
+  meta?: Meta;
+  cache_date?: string;
+  msg?: string;
 }
 
 /* ─── 维度标签配置 ────────────────────────── */
@@ -75,6 +88,11 @@ const DIM_LABELS: Record<string, { label: string; color: string }> = {
 };
 
 const DIM_ORDER = ["C", "A", "N", "S", "L", "I", "G", "M"];
+const SECTOR_PERIODS = [
+  { key: "d5", label: "5日" },
+  { key: "d10", label: "10日" },
+  { key: "d20", label: "20日" },
+] as const;
 
 /* ─── 主组件 ───────────────────────────────── */
 export default function CanslimPage() {
@@ -87,112 +105,38 @@ export default function CanslimPage() {
   const PAGE_SIZE = 20;
   const [selected, setSelected] = useState<StockItem | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [computing, setComputing] = useState(false);
   const [savedFullStocks, setSavedFullStocks] = useState<StockItem[] | null>(null); // 缓存完整列表
   const [savedFullMeta, setSavedFullMeta] = useState<Meta | null>(null);
-  const [progress, setProgress] = useState({ pct: 0, step: "", message: "等待后端响应..." });
   const [currentDate, setCurrentDate] = useState("");
-  const [availableDates, setAvailableDates] = useState<any[]>([]);
+  const [availableDates, setAvailableDates] = useState<AvailableDate[]>([]);
   const [showDatePicker, setShowDatePicker] = useState(false);
 
   const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
 
-  const fetchData = async (force = false, date = "") => {
+  const fetchData = async (date = "") => {
     setLoading(true);
     setError(null);
-    let startedComputing = false;  // 本地标记，避免 React 状态时序问题
     try {
       const requestedDate = date && date !== today ? `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}` : undefined;
-      const data = await getJson<any>("/api/v1/screen/canslim", { trade_date: requestedDate });
+      const data = await getJson<{ stocks?: StockItem[]; stocks_all?: StockItem[]; meta?: Meta }>("/api/v1/screen/canslim", { trade_date: requestedDate });
 
-      // 异步计算已启动 → 进入轮询等待模式
-      if (data.meta?.status === "computing") {
-        startedComputing = true;
-        setComputing(true);
-        return; // 由 polling useEffect 接管
-      }
-
-      // 高分股票池：优先用 stocks_all（全量）过滤 score>=5，兼容新旧缓存
+      // 高分股票池：使用 stocks_all（全量）过滤 score>=5
       const pool = (data.stocks_all || data.stocks || []).filter((s: StockItem) => s.score >= 5);
       setStocks(pool);
       setMeta(data.meta || null);
       setError(data.meta?.error || null);
       setCurrentDate(date || today);
-    } catch (e: any) {
-      setError(e.message || "获取数据失败");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "获取数据失败");
     } finally {
-      if (!startedComputing) {
-        setLoading(false);
-        setRefreshing(false);
-      }
+      setLoading(false);
+      setRefreshing(false);
     }
   };
 
-  // 后台计算轮询：每 1.5s 检查计算状态，完成后再拉数据
-  useEffect(() => {
-    if (!computing) return;
-    let cancelled = false;
-
-    const poll = async () => {
-      try {
-        // 轮询进度
-        const pr = await fetch(`${API}/api/canslim/progress`);
-        setProgress(await pr.json());
-
-        // 检查完成状态
-        const sr = await fetch(`${API}/api/canslim/status`);
-        const st = await sr.json();
-        if (st.error) {
-          setError(st.error);
-          setComputing(false);
-          setLoading(false);
-          setRefreshing(false);
-          return;
-        }
-        if (st.done) {
-          // 计算完成 → 获取新缓存结果
-          cancelled = true;
-          setComputing(false);
-          const res = await fetch(`${API}/api/canslim/screen`);
-          const data = await res.json();
-          const pool2 = (data.stocks_all || data.stocks || []).filter((s: StockItem) => s.score >= 5);
-          setStocks(pool2);
-          setMeta(data.meta || null);
-          setError(data.meta?.error || null);
-          setLoading(false);
-          setRefreshing(false);
-        }
-      } catch { /* ignore */ }
-    };
-
-    // 立即执行一次 + 每 1.5s 轮询
-    poll();
-    const timer = setInterval(() => {
-      if (!cancelled) poll();
-    }, 1500);
-
-    // 超时保护：5 分钟后放弃
-    const timeout = setTimeout(() => {
-      if (!cancelled) {
-        cancelled = true;
-        setComputing(false);
-        setLoading(false);
-        setRefreshing(false);
-        setError("计算超时（超过5分钟），请重试");
-      }
-    }, 300000); // 5min
-
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-      clearTimeout(timeout);
-    };
-  }, [computing]);
-
   const fetchDates = async () => {
     try {
-      const r = await fetch(`${API}/api/canslim/dates`);
-      const d = await r.json();
+      const d = await getJson<{ dates?: AvailableDate[] }>("/api/v1/screen/canslim/dates");
       setAvailableDates(d.dates || []);
     } catch { /* ignore */ }
   };
@@ -205,14 +149,13 @@ export default function CanslimPage() {
       setSavedFullMeta(meta ? {...meta} : null);
     }
     try {
-      const r = await fetch(`${API}/api/canslim/lookup?code=${code.trim()}`);
-      const d = await r.json();
-      if (d.found) {
+      const d = await getJson<LookupResponse>(`/api/v1/screen/canslim/lookup/${encodeURIComponent(code.trim())}`);
+      if (d.found && d.stock) {
         setStocks([d.stock]);
-        setMeta({...d.meta, cached_at: d.cache_date || d.meta?.cached_at || ""});
+        setMeta(d.meta ? {...d.meta, cached_at: d.cache_date || d.meta.cached_at || ""} : null);
         setError(null);
       } else {
-        setError(d.msg + ' (' + code + ')');
+        setError((d.msg || "未找到股票") + ' (' + code + ')');
         setStocks([]);
       }
     } catch { setError('查询失败'); }
@@ -231,19 +174,7 @@ export default function CanslimPage() {
     }
   };
 
-  // 轮询进度
-  useEffect(() => {
-    if (!loading) return;
-    const timer = setInterval(async () => {
-      try {
-        const r = await fetch(`${API}/api/canslim/progress`);
-        setProgress(await r.json());
-      } catch { /* ignore */ }
-    }, 1500);
-    return () => clearInterval(timer);
-  }, [loading]);
-
-  // 初始化：加载今天数据 + 获取缓存日期列表
+  // 初始化：加载最新交易日数据 + 可用日期列表
   useEffect(() => {
     fetchData();
     fetchDates();
@@ -251,13 +182,13 @@ export default function CanslimPage() {
 
   const handleRefresh = () => {
     setRefreshing(true);
-    fetchData(true);
+    fetchData();
   };
 
   const switchDate = (date: string) => {
     setShowDatePicker(false);
     if (date === currentDate) return;
-    fetchData(false, date);
+    fetchData(date);
   };
 
   function fmtDate(d: string) {
@@ -272,23 +203,14 @@ export default function CanslimPage() {
     return fmtDate(d);
   }
 
-  /* ─── 加载状态（带进度条） ─── */
+  /* ─── 加载状态 ─── */
   if (loading) return (
     <div className="flex items-center justify-center min-h-[60vh]">
       <div className="w-full max-w-md text-center">
         <div className="animate-spin text-5xl mb-5">⚙️</div>
-        <div className="w-full bg-border/40 rounded-full h-3 mb-3 overflow-hidden">
-          <div
-            className="h-full bg-gradient-to-r from-blue-500 to-purple-500 rounded-full transition-all duration-700 ease-out"
-            style={{ width: `${Math.max(2, progress.pct)}%` }}
-          />
-        </div>
-        <p className="text-accent-light text-sm">{progress.message || "CANSLIM 全市场扫描中..."}</p>
-        <p className="text-xs text-accent-light/60 mt-2">
-          {progress.pct > 0 ? `${progress.pct}%` : "每天只算一次，已缓存则直接读取"}
-        </p>
+        <p className="text-accent-light text-sm">正在从云端 PostgreSQL 计算 CANSLIM...</p>
         <p className="text-[10px] text-accent-light/40 mt-1">
-          正在获取全市场实时数据和财务数据（并发扫描，请耐心等待）
+          读取行情、估值、财务与全指等权指数，八维评分需要数秒
         </p>
       </div>
     </div>
@@ -321,7 +243,7 @@ export default function CanslimPage() {
         <div>
           <h1 className="text-xl font-bold">📊 CANSLIM 选股结果</h1>
           <p className="text-sm text-accent-light mt-1">
-            欧奈尔七维度打分系统 · 基于 tushare Pro 实时数据
+            欧奈尔七维度打分系统 · 基于云端 PostgreSQL 数据
             {currentDate && <span className="ml-2 text-xs">📅 {fmtDate(currentDate)}</span>}
             {stocks.length === 1 && <button onClick={goBackToList} className="ml-2 text-xs text-blue-500 hover:text-blue-700">返回列表</button>}
           </p>
@@ -384,7 +306,7 @@ export default function CanslimPage() {
       {/* ─── 市场弱势提示 ─── */}
       {meta && !meta.market_ok && (
         <div className="rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700">
-          ⚠️ {meta.market_tip || "市场走弱（" + meta.market_count + "/4指数站上MA10）"}
+          ⚠️ {meta.market_tip || "全指等权跌破 MA10"}
         </div>
       )}
 
@@ -602,11 +524,16 @@ export default function CanslimPage() {
         <div className="rounded-xl border border-border bg-surface p-4">
           <div className="text-sm font-bold mb-3">📊 板块强度排名（G维度）</div>
           <div className="grid grid-cols-3 gap-4">
-            {Object.entries(meta.sector_rankings).map(([period, list]: [string, any]) => (
-              <div key={period}>
-                <div className="text-xs text-accent-light mb-2 font-medium">{period}涨幅</div>
+            {SECTOR_PERIODS.map(({ key, label }) => {
+              const rows = Object.entries(meta.sector_rankings ?? {})
+                .map(([name, values]) => [name, values[key]] as [string, number])
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 10);
+              return (
+              <div key={key}>
+                <div className="text-xs text-accent-light mb-2 font-medium">{label}涨幅</div>
                 <div className="space-y-1">
-                  {(list as [string, number][]).map(([name, val], i) => (
+                  {rows.map(([name, val], i) => (
                     <div key={name} className="flex items-center gap-2 text-xs">
                       <span className="w-4 h-4 rounded-full bg-blue-600 text-white flex items-center justify-center text-[9px] font-bold">{i + 1}</span>
                       <span className="flex-1">{name}</span>
@@ -615,7 +542,8 @@ export default function CanslimPage() {
                   ))}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -626,14 +554,14 @@ export default function CanslimPage() {
         <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2">
           {Object.entries(DIM_LABELS).map(([k, v]) => {
             const desc: Record<string, string> = {
-              C: "最近单季扣非净利润同比增长 ≥ 25%（排除一次性收益干扰）",
-              A: "净资产收益率 ROE ≥ 17% 且 近3年净利润复合增速 ≥ 20%（长期盈利能力）",
+              C: "最新单季归母净利润相对上一季报的环比增速 ≥ 25%",
+              A: "净资产收益率 ROE ≥ 17% 且数据库可得年度净利润 CAGR ≥ 25%",
               N: "接近52周新高（当前价/250日最高价 ≥ 85%）",
               S: "流通市值 50~500 亿元，避免过小仙股和过大拉不动的巨无霸",
               L: "板块内RPS前20%龙头（同板块内按RPS排序去后50%，前20%亮灯）",
               I: "25日动量得分 0-100（五福双翼算法：年化×R²，平方权重）",
-              G: "所属行业在5/10/20日板块涨幅均排名前6，资金在往这个行业流",
-              M: "4指数MA10法：沪深300/中证1000/创业板指/上证指数中≥2个站上10日均线则大势正常",
+              G: "所属行业在5/10/20日板块涨幅均排名前6",
+              M: "全指等权 932535.CSI 站上 MA10 则大势正常",
             };
             return (
               <div key={k}>
@@ -644,7 +572,7 @@ export default function CanslimPage() {
           })}
         </div>
         <p className="mt-3 text-accent-light/50">
-          数据来源: tushare Pro 实时行情 | 策略参考: 威廉·欧奈尔 CANSLIM 系统
+          数据来源: 云端 PostgreSQL（Tushare 同步） | 策略参考: 威廉·欧奈尔 CANSLIM 系统
         </p>
       </div>
     </div>

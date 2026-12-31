@@ -1,4 +1,4 @@
-"""Pure ETF card calculations migrated from the legacy sector overview."""
+"""Pure ETF card calculations for the sector overview."""
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -25,11 +25,11 @@ def moving_average(values: Sequence[float], period: int) -> list[float | None]:
 
 
 def adjust_split(closes: Sequence[float]) -> np.ndarray:
-    """Apply the legacy close-to-close forward-adjustment rule for share conversions.
+    """Apply the established close-to-close forward-adjustment rule for share conversions.
 
     Any adjacent return above 25% in absolute value is treated as a conversion
     boundary, and all earlier closes are divided by that boundary's raw ratio.
-    This intentionally preserves the calculation used by the existing page.
+    This intentionally preserves the calculation used by the sector page.
     """
     adjusted = np.asarray(closes, dtype=float).copy()
     for index in range(len(adjusted) - 1, 0, -1):

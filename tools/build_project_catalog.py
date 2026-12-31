@@ -24,7 +24,7 @@ COLLAPSED_DIRS = {"408导图资源", "408题库图片"}
 CATEGORIES = [
     {
         "key": "backend", "eyebrow": "SERVICE", "title": "后端服务", "accent": "#0b7557", "soft": "#dff3ea",
-        "desc": "分层 FastAPI 后端：api 薄路由、services 编排、repositories 读写、data_sources 采集、core 基础设施；旧混写模块隔离在 app/legacy。",
+        "desc": "分层 FastAPI 后端：api 薄路由、services 编排、repositories 读写、data_sources 采集、core 基础设施；旧 legacy 层已清零。",
         "tags": ["FastAPI", "Python 3.13", "数据服务"],
     },
     {

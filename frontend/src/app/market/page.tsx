@@ -7,7 +7,7 @@ const API = getApiUrl();
 
 /* ═══════════════════════════════════════════ */
 /*  大盘日历：交割日 / 月末季末 / 节日 / 财报    */
-/*  数据源：GET /api/market-calendar?month=YYYYMM */
+/*  数据源：GET /api/v1/market-calendar?month=YYYYMM */
 /* ═══════════════════════════════════════════ */
 
 type DayInfo = {
