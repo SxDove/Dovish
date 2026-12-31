@@ -141,8 +141,9 @@ def main() -> int:
             print(f"{dataset}: {market_start}..{args.end} fetched={outcome.rows_fetched} written={outcome.rows_written} chunks={outcome.chunks} run_id={outcome.run_id}")
 
     if "index_daily" in requested:
-        outcome = market_service.sync_index_daily(EQUAL_WEIGHT_INDEX_CODE, market_start, args.end)
-        print(f"index_daily {EQUAL_WEIGHT_INDEX_CODE}: {market_start}..{args.end} fetched={outcome.rows_fetched} written={outcome.rows_written} run_id={outcome.run_id}")
+        for index_code in (EQUAL_WEIGHT_INDEX_CODE, "000001.SH"):
+            outcome = market_service.sync_index_daily(index_code, market_start, args.end)
+            print(f"index_daily {index_code}: {market_start}..{args.end} fetched={outcome.rows_fetched} written={outcome.rows_written} run_id={outcome.run_id}")
 
     financial_service = FinancialIngestionService()
     for dataset in (item for item in requested if item in FINANCIAL_DATASETS):

@@ -28,29 +28,6 @@ const WEEK_CN = ["一", "二", "三", "四", "五", "六", "日"];
 type WeekStat = { weekday: number; name: string; avg_pct: number; win_rate: number; count: number };
 type WeekEffect = { index_name: string; years: number; months: number; end_date: string; stats: WeekStat[]; label: string };
 
-/* ── 日内效应：上午 vs 下午 + 日内形态（同花顺） ── */
-type SessionStat = {
-  date: string;
-  am_pct: number | null;
-  pm_pct: number | null;
-  am_vol_share: number | null;
-  am_high: number | null; am_low: number | null;
-  pm_high: number | null; pm_low: number | null;
-};
-type PctAgg = { avg: number | null; win_rate: number | null; count: number };
-type ShapeStat = { name: string; count: number; avg_pct: number };
-type IntradayEffect = {
-  index_name: string;
-  end_date: string | null;
-  sessions: SessionStat[];
-  am_pct: PctAgg;
-  pm_pct: PctAgg;
-  bias: string | null;
-  shapes: ShapeStat[];
-  shape_total: number;
-  note: string;
-};
-
 /* 星期效应窗口：月窗口（1/3/6 月）+ 年窗口（1/3/5/10 年） */
 const WEEK_WINDOWS: { label: string; m?: number; y?: number }[] = [
   { label: "1月", m: 1 },
@@ -90,7 +67,7 @@ export default function MarketPage() {
     setLoading(true);
     setErr("");
     try {
-      const r = await fetch(`${API}/api/market-calendar?month=${ym}`);
+      const r = await fetch(`${API}/api/v1/market-calendar?month=${ym}`);
       const j = await r.json();
       if (j.error) throw new Error(j.error);
       setDays(j.days);
@@ -115,7 +92,7 @@ export default function MarketPage() {
     setWeek(null);
     setWeekErr("");
     const q = weekWin.m ? `months=${weekWin.m}` : `years=${weekWin.y}`;
-    fetch(`${API}/api/market-calendar/weekly-effect?${q}`)
+    fetch(`${API}/api/v1/market-calendar/weekly-effect?${q}`)
       .then((r) => r.json())
       .then((j) => {
         if (j.error) setWeekErr(j.error);
@@ -123,21 +100,6 @@ export default function MarketPage() {
       })
       .catch(() => setWeekErr("星期效应拉取失败"));
   }, [weekWin]);
-
-  /* ── 日内效应：上证指数 上午vs下午 + 日内形态（同花顺） ── */
-  const [intraday, setIntraday] = useState<IntradayEffect | null>(null);
-  const [intradayErr, setIntradayErr] = useState("");
-  useEffect(() => {
-    setIntraday(null);
-    setIntradayErr("");
-    fetch(`${API}/api/market-calendar/intraday-effect?index=000001.SH`)
-      .then((r) => r.json())
-      .then((j) => {
-        if (j.error) setIntradayErr(j.error);
-        else setIntraday(j);
-      })
-      .catch(() => setIntradayErr("日内效应拉取失败"));
-  }, []);
 
   const todayWd = (now.getDay() + 6) % 7;
   const weekMax = week && week.stats.length > 0
@@ -370,122 +332,6 @@ export default function MarketPage() {
         )}
       </div>
 
-      {/* ── 日内效应：上午 vs 下午 + 日内形态（同花顺） ── */}
-      <div className="rounded-xl border border-border bg-white p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-bold">📉 日内效应</h2>
-          <span className="text-xs text-accent-light">
-            {intraday ? `${intraday.index_name} · 上午(09:35-11:30) vs 下午(13:05-15:00) · 近${intraday.sessions.length}个交易日` : "加载中…"}
-          </span>
-        </div>
-
-        {intradayErr && <p className="text-xs text-red-500">{intradayErr}</p>}
-        {intraday && (
-          <>
-            {/* 上午 / 下午 对比 */}
-            <div className="grid gap-3 sm:grid-cols-2">
-              {[
-                { label: "上午", agg: intraday.am_pct, hint: "09:35-11:30" },
-                { label: "下午", agg: intraday.pm_pct, hint: "13:05-15:00" },
-              ].map((seg) => (
-                <div key={seg.label} className="rounded-lg border border-border bg-white p-3">
-                  <div className="flex items-center justify-between text-xs font-semibold text-accent-light">
-                    <span>{seg.label}段</span>
-                    <span className="font-normal text-accent-light/70">{seg.hint}</span>
-                  </div>
-                  <div className="mt-1 flex items-center gap-3">
-                    <div className={`text-2xl font-bold ${(seg.agg.avg ?? 0) >= 0 ? "text-up" : "text-down"}`}>
-                      {seg.agg.avg == null ? "—" : `${seg.agg.avg > 0 ? "+" : ""}${seg.agg.avg}%`}
-                    </div>
-                    <div className="text-xs text-accent-light">
-                      胜率 <span className="font-semibold text-stone-800">{seg.agg.win_rate ?? "—"}%</span>
-                      <span className="ml-1 text-accent-light/60">({seg.agg.count}天)</span>
-                    </div>
-                  </div>
-                  <div className="relative mt-2 h-1.5 rounded bg-stone-100">
-                    <div className="absolute left-1/2 top-0 h-full w-px bg-stone-300" />
-                    <div
-                      className={`absolute top-0 h-full rounded ${(seg.agg.avg ?? 0) >= 0 ? "left-1/2 bg-up" : "right-1/2 bg-down"}`}
-                      style={{ width: `${Math.min(100, (Math.abs(seg.agg.avg ?? 0) / weekMax) * 50)}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* 综合结论 */}
-            {intraday.bias && (
-              <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-xs text-amber-700">
-                日内偏好：{intraday.bias} · 样本仅近 {intraday.sessions.length} 个完整交易日，参考性有限
-              </p>
-            )}
-
-            {/* 逐日明细 */}
-            <div className="mt-4">
-              <h3 className="mb-2 text-xs font-semibold text-accent-light">逐日明细（同花顺5分K线）</h3>
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-border text-left text-accent-light">
-                    <th className="py-1.5 font-medium">日期</th>
-                    <th className="py-1.5 text-right font-medium">上午%</th>
-                    <th className="py-1.5 text-right font-medium">下午%</th>
-                    <th className="py-1.5 text-right font-medium">上午量占比</th>
-                    <th className="py-1.5 text-right font-medium">日内波动</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {intraday.sessions.map((s) => (
-                    <tr key={s.date} className="border-b border-border/60">
-                      <td className="py-1.5 font-medium text-stone-700">{s.date}</td>
-                      <td className={`py-1.5 text-right font-semibold ${(s.am_pct ?? 0) >= 0 ? "text-up" : "text-down"}`}>
-                        {s.am_pct == null ? "—" : `${s.am_pct > 0 ? "+" : ""}${s.am_pct}%`}
-                      </td>
-                      <td className={`py-1.5 text-right font-semibold ${(s.pm_pct ?? 0) >= 0 ? "text-up" : "text-down"}`}>
-                        {s.pm_pct == null ? "—" : `${s.pm_pct > 0 ? "+" : ""}${s.pm_pct}%`}
-                      </td>
-                      <td className="py-1.5 text-right text-accent-light">
-                        {s.am_vol_share == null ? "—" : `${s.am_vol_share}%`}
-                      </td>
-                      <td className="py-1.5 text-right text-accent-light">
-                        {s.am_low != null && s.pm_high != null
-                          ? `${(s.pm_high - s.am_low).toFixed(1)}`
-                          : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* 日内形态分布（近8个月日线） */}
-            {intraday.shapes.length > 0 && (
-              <div className="mt-4">
-                <h3 className="mb-2 text-xs font-semibold text-accent-light">
-                  日内形态分布（近 {intraday.shape_total} 个交易日 · 日线）
-                </h3>
-                <div className="grid gap-1.5 sm:grid-cols-2">
-                  {intraday.shapes.map((sh) => (
-                    <div key={sh.name} className="flex items-center gap-2 text-xs">
-                      <span className="w-24 shrink-0 text-stone-700">{sh.name}</span>
-                      <div className="relative h-1.5 flex-1 rounded bg-stone-100">
-                        <div
-                          className="absolute left-0 top-0 h-full rounded bg-accent/70"
-                          style={{ width: `${(sh.count / intraday.shape_total) * 100}%` }}
-                        />
-                      </div>
-                      <span className="w-24 shrink-0 text-right text-accent-light">
-                        {sh.count}天 · {sh.avg_pct > 0 ? "+" : ""}{sh.avg_pct}%
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <p className="mt-3 text-[11px] leading-4 text-accent-light">{intraday.note}</p>
-          </>
-        )}
-      </div>
     </div>
   );
 }

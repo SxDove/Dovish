@@ -66,7 +66,6 @@ const FRONTEND_ITEMS: FrontendItem[] = [
   { id: "market", label: "大盘", path: "/market", method: "HEAD", kind: "页面", description: "大盘与市场温度" },
   { id: "trend", label: "趋势", path: "/trend-analysis", method: "HEAD", kind: "页面", description: "趋势分析工作台" },
   { id: "sectors", label: "板块", path: "/sectors", method: "HEAD", kind: "页面", description: "板块 ETF 总览" },
-  { id: "industry", label: "产业链", path: "/industry-chain", method: "HEAD", kind: "页面", description: "产业链行业关系图" },
   { id: "leaders", label: "龙头", path: "/leaders", method: "HEAD", kind: "页面", description: "龙头与热点追踪" },
   { id: "smallcap", label: "小市值", path: "/smallcap", method: "HEAD", kind: "页面", description: "小市值筛选" },
   { id: "technical", label: "技术", path: "/technical", method: "HEAD", kind: "页面", description: "CANSLIM 技术评分" },
@@ -554,7 +553,7 @@ export default function MonitorPage() {
       <section className="grid gap-3 md:grid-cols-3">
         {[
           { n: "01", title: "核心探针", desc: "每 10 秒检查后端健康、技能目录、数据代理目录与扫描状态，不访问外部行情源。" },
-          { n: "02", title: "业务数据探针", desc: "每 60 秒检查快讯、产业链、资金流和新闻等只读接口，结果在后端缓存一分钟。" },
+          { n: "02", title: "业务数据探针", desc: "每 60 秒检查快讯、资金流和新闻等只读接口，结果在后端缓存一分钟。" },
           { n: "03", title: "被动观测", desc: "全市场扫描、研报生成、强制刷新和 POST 接口不自动触发；页面真实调用后自动记录状态与耗时。" },
         ].map((item) => (
           <div key={item.n} className="rounded-2xl border border-border/80 bg-white/70 p-4">

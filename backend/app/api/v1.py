@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.services.data_queries import DataQueryService
+from app.services.market_calendar import MarketCalendarService
 from app.services.screening.canslim import CanslimScreeningService
 from app.services.screening.smallcap import SmallcapScreeningService
 from app.services.screening.trend import TrendScreeningService
@@ -30,6 +31,10 @@ def _canslim_service(db: Session = Depends(get_db)) -> CanslimScreeningService:
 
 def _trend_service(db: Session = Depends(get_db)) -> TrendScreeningService:
     return TrendScreeningService(db)
+
+
+def _calendar_service(db: Session = Depends(get_db)) -> MarketCalendarService:
+    return MarketCalendarService(db)
 
 
 @router.get("/instruments")
@@ -112,3 +117,13 @@ def screen_trend_analysis(code: str, trade_date: date | None = None, service: Tr
 @router.get("/screen/trend/sector-pool")
 def screen_trend_sector_pool(trade_date: date | None = None, service: TrendScreeningService = Depends(_trend_service)):
     return service.get_sector_pool(trade_date)
+
+
+@router.get("/market-calendar")
+def market_calendar(month: str = "", force: bool = False, service: MarketCalendarService = Depends(_calendar_service)):
+    return service.get_month(month, force)
+
+
+@router.get("/market-calendar/weekly-effect")
+def weekly_effect(years: int = 5, months: int = 0, index: str = "000001.SH", force: bool = False, service: MarketCalendarService = Depends(_calendar_service)):
+    return service.weekly_effect(years, months, index, force)

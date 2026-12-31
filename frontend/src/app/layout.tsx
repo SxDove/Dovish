@@ -11,7 +11,6 @@ const navItems = [
   { href: "/market", label: "大盘" },
   { href: "/trend-analysis", label: "趋势" },
   { href: "/sectors", label: "板块" },
-  { href: "/industry-chain", label: "产业链" },
   { href: "/leaders", label: "龙头" },
   { href: "/smallcap", label: "小市值" },
   { href: "/technical", label: "技术" },

@@ -11,8 +11,9 @@ from typing import Optional
 import requests
 from fastapi import APIRouter, Query
 
-# 导入同花顺 K线客户端
-from app.data_sources.legacy.ths_kline import get_ths_client, PERIOD_DAILY
+# 日线 K 线改由 PostgreSQL 提供；东财仅用于尚未迁移的资金流数据。
+from app.db.session import SessionLocal
+from app.repositories.market_reader import SqlMarketRepository
 
 # 导入缓存工具
 from app.core.cache import get_cache, set_cache
@@ -110,58 +111,29 @@ def em_secid(code: str) -> str:
 # ═══════════════════════════════════════════════════════════════
 
 def get_kline_data(code: str, days: int = 120) -> dict:
-    """获取K线数据（日线），使用同花顺数据源"""
+    """从 PostgreSQL daily_price 读取日线，替代原外部过渡适配器。"""
     try:
-        # 使用同花顺 K线客户端
-        ths_client = get_ths_client()
-        
-        # 同花顺需要 tushare 风格的代码（如 600519）
-        # 日线返回约 140 条（近 8 个月）
-        rows = ths_client.fetch_daily(code, force=False)
-        
-        if not rows:
-            logger.warning(f"同花顺K线无数据: {code}")
-            return {}
-        
-        # 只取最近 days 条
+        normalized = code.strip().upper()
+        if "." not in normalized:
+            normalized = normalized + (".SH" if normalized.startswith(("5", "6", "9")) else ".SZ")
+        end = datetime.now().date()
+        with SessionLocal() as session:
+            rows = SqlMarketRepository(session).get_daily_prices(normalized, end - timedelta(days=365), end)
         rows = rows[-days:] if len(rows) > days else rows
-        
-        dates = []
-        opens = []
-        closes = []
-        highs = []
-        lows = []
-        volumes = []
-        amounts = []
-        
-        for row in rows:
-            # 同花顺返回格式: {dt, open, high, low, close, vol, amount}
-            dt = row.get("dt", "")
-            if not dt:
-                continue
-                
-            # 转换日期格式：2026-09-04 → 20260904
-            date_str = dt.replace("-", "")[:8]
-            
-            dates.append(date_str)
-            opens.append(row.get("open", 0))
-            closes.append(row.get("close", 0))
-            highs.append(row.get("high", 0))
-            lows.append(row.get("low", 0))
-            volumes.append(row.get("vol", 0))
-            amounts.append(row.get("amount", 0))
-        
+        if not rows:
+            logger.warning(f"PostgreSQL日线无数据: {normalized}")
+            return {}
         return {
-            "dates": dates,
-            "open": opens,
-            "close": closes,
-            "high": highs,
-            "low": lows,
-            "volume": volumes,
-            "amount": amounts,
+            "dates": [row.trade_date.strftime("%Y%m%d") for row in rows],
+            "open": [float(row.open_price_cny or 0) for row in rows],
+            "close": [float(row.close_price_cny or 0) for row in rows],
+            "high": [float(row.high_price_cny or 0) for row in rows],
+            "low": [float(row.low_price_cny or 0) for row in rows],
+            "volume": [float(row.volume_shares or 0) for row in rows],
+            "amount": [float(row.amount_cny or 0) for row in rows],
         }
     except Exception as e:
-        logger.exception(f"同花顺K线获取失败: {code}")
+        logger.exception(f"PostgreSQL日线读取失败: {code}")
         return {}
 
 

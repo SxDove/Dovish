@@ -27,12 +27,12 @@ Dovish 是一个由 Next.js 前端和 FastAPI 后端组成的 A 股量化分析�
 
 - **Tushare 是核心数据源**。AkShare 运行代码、降级分支、依赖和路由已经移除。
 - **结构化数据主链路已切到云端 PostgreSQL**：`backend/scripts/sync_data.py` 负责元数据、全 A 股日线/复权/每日指标和三年财务数据的幂等增量同步；旧页面缓存仍处于迁移过渡期。
-- `/leaders` 使用的妙想选股 `/api/mx/screener` 仍作为过渡能力保留；资金流、全球快讯、产业链、日内效应等仍被页面使用的东财/同花顺代码也暂时保留，统一登记在 [docs/开发文档.md](docs/开发文档.md)。
+- `/leaders` 使用的妙想选股 `/api/mx/screener` 仍作为过渡能力保留；资金流和全球快讯仍被页面使用的东财代码暂时保留，统一登记在 [docs/开发文档.md](docs/开发文档.md)。
 - 新数据层采用 PostgreSQL；旧 `backend/data/cache/` 与 `data/cache/` JSON 缓存只做兼容，不再新增依赖。
 - 本地 PostgreSQL 使用根目录 `compose.yaml`，默认仅绑定 `127.0.0.1:5432`；配置变量见 [docs/开发文档.md](docs/开发文档.md)。
 - 当前本地项目的 `backend/.env` 已改为连接云端 PostgreSQL：`start.bat` 会先通过 `dovish-cloud-db` SSH 配置建立本机 `127.0.0.1:15432` → 云端 `127.0.0.1:5432` 隧道。云端部署说明见 [docs/开发文档.md](docs/开发文档.md)。
 - 东方财富 Cookie 位于 `backend/data/private/eastmoney_cookies.txt`，已被忽略，不应提交或外传。
-- `backend/app/legacy/http/industry_chain.py` 与 `tools/ths_industries.py` 不再保存硬编码 Cookie，使用同花顺相关功能前需设置环境变量 `THS_COOKIE`。
+- 同花顺代码、Cookie配置、日内效应、产业链接口和对应页面已全部移除；资金流日线改读 PostgreSQL。
 - 妙想选股过渡脚本不再内置默认 Key，只从 `EM_API_KEY` 环境变量读取；缺失时明确返回不可用。
 - `frontend/node_modules/`、`frontend/.next/`、`backend/.venv/` 及本地工具目录属于环境产物，不纳入目录导航的默认视图。
 
@@ -49,7 +49,6 @@ python tools/build_project_catalog.py
 监控台位于 `/monitor`，后端状态接口为 `/api/monitor/status`：
 
 - 核心探针每 10 秒检查后端健康、过渡选股目录和本地任务状态。
-- 业务探针每 60 秒检查快讯、产业链、资金流和新闻等只读接口，并缓存一分钟。
+- 业务探针每 60 秒检查快讯、资金流和新闻等只读接口，并缓存一分钟。
 - 全市场扫描、研报生成、强制刷新和 POST 接口采用被动观测，真实页面调用后自动记录状态、HTTP 码与耗时。
 - 前端页面由浏览器同源探活，每 30 秒更新一次。
-- 同花顺相关接口依赖本机环境变量 `THS_COOKIE`，缺失时监控台会把对应接口标为异常并显示原因。

@@ -44,8 +44,8 @@ CATEGORIES = [
     },
     {
         "key": "tools", "eyebrow": "UTILITIES", "title": "量化工具", "accent": "#087c8c", "soft": "#ddf5f6",
-        "desc": "当前使用的因子校验与行业数据辅助脚本。凭据改为环境变量读取，不再写入源码。",
-        "tags": ["因子校验", "行业数据"],
+        "desc": "当前使用的因子校验、目录生成与云数据库隧道辅助脚本。",
+        "tags": ["因子校验", "目录生成", "运维辅助"],
     },
     {
         "key": "personal", "eyebrow": "PERSONAL", "title": "个人资料", "accent": "#a14d61", "soft": "#f9e4ea",
