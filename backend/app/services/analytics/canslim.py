@@ -78,7 +78,9 @@ def score_canslim(code, name, circ_mv, turnover, rps, market_ok, fin, chart, ind
     m_ok = market_ok.get("ok", False) if isinstance(market_ok, dict) else bool(market_ok)
     m_state = market_ok.get("state", "?") if isinstance(market_ok, dict) else ("正常" if market_ok else "走弱")
     m_count = market_ok.get("count", 0) if isinstance(market_ok, dict) else 0
-    d["M"] = {"pass": m_ok, "value": f"{'✅' if m_ok else '❌'} {m_state} ({m_count}/4)", "desc": f"4指数MA10法: {m_state}"}
+    m_total = market_ok.get("total", 1) if isinstance(market_ok, dict) else 1
+    m_name = market_ok.get("index_name", "全指等权") if isinstance(market_ok, dict) else "全指等权"
+    d["M"] = {"pass": m_ok, "value": f"{'✅' if m_ok else '❌'} {m_state} ({m_count}/{m_total})", "index_code": market_ok.get("index_code", "932535.CSI") if isinstance(market_ok, dict) else "932535.CSI", "desc": f"{m_name} MA10法: {m_state}", **({"current": market_ok.get("current"), "ma10": market_ok.get("ma10")} if isinstance(market_ok, dict) else {})}
     score += int(m_ok)
     g_pass = industry in top_sectors
     d["G"] = {"pass": g_pass, "value": "⚡板块走强" if g_pass else "板块一般", "desc": "所属行业在5/10/20日板块涨幅前6", "industry": industry}

@@ -100,6 +100,7 @@ class MetadataIngestionService(IngestionService):
 
 
 MARKET_DATASETS = ("daily_price", "adj_factor", "daily_basic")
+EQUAL_WEIGHT_INDEX_CODE = "932535.CSI"
 _MARKET_FETCH = {"daily_price": "fetch_daily_price", "adj_factor": "fetch_adj_factor", "daily_basic": "fetch_daily_basic"}
 _MARKET_WRITE = {"daily_price": "upsert_daily_prices", "adj_factor": "upsert_adj_factors", "daily_basic": "upsert_daily_basics"}
 
@@ -157,6 +158,21 @@ class MarketIngestionService(IngestionService):
                     executor.shutdown(wait=True, cancel_futures=True)
             finished_at = self._finish_run(run_id, "success", fetched, written)
             return IngestionOutcome(run_id, dataset, fetched, written, chunks, finished_at)
+        except Exception as exc:
+            self._finish_run(run_id, "failed", fetched, written, f"{type(exc).__name__}: {exc}")
+            raise
+
+    def sync_index_daily(self, ts_code: str, start_date: date, end_date: date) -> IngestionOutcome:
+        params = {"ts_code": ts_code.upper(), "start_date": start_date.isoformat(), "end_date": end_date.isoformat()}
+        run_id = self._start_run("index_daily", params)
+        fetched = written = chunks = 0
+        try:
+            batch = self.source.fetch_index_daily(ts_code, start_date, end_date)
+            with self.session_factory.begin() as session:
+                result = SqlMarketWriter(session, chunk_size=2000).upsert_index_daily(batch.records)
+            fetched, written, chunks = len(batch.records), result.written, result.chunks
+            finished_at = self._finish_run(run_id, "success", fetched, written)
+            return IngestionOutcome(run_id, "index_daily", fetched, written, chunks, finished_at)
         except Exception as exc:
             self._finish_run(run_id, "failed", fetched, written, f"{type(exc).__name__}: {exc}")
             raise

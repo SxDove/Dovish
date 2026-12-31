@@ -778,52 +778,32 @@ def _calc_sector_rankings(trade_date: str) -> Dict:
 # ═══════════════════════════════════════════
 
 def _check_market_trend() -> dict:
-    """4指数 MA10 法判断市场状态"""
-    indexes = {
-        "大盘(沪深300)": "000300.SH",
-        "小盘(中证1000)": "000852.SH",
-        "创业板指": "399006.SZ",
-        "上证指数": "000001.SH",
-    }
-    ts = get_client()
-    above = 0
-    details = []
-    end = datetime.now().strftime("%Y%m%d")
-    start = (datetime.now() - timedelta(days=60)).strftime("%Y%m%d")
+    """全指等权 932535.CSI 的 MA10 市场宽度判断（PostgreSQL，不调用 Tushare）。"""
+    from app.db.session import SessionLocal
+    from app.repositories.market_reader import SqlMarketRepository
 
-    for name, code in indexes.items():
-        try:
-            df = ts.index_daily(ts_code=code,
-                                start_date=start,
-                                end_date=end)
-            if df is None or len(df) < 15:
-                logger.warning(f"{name}({code}) 数据不足，跳过")
-                continue
-            close = df["close"].values.astype(float)
-            current = close[0]                # tushare 降序，最新在最前
-            ma10 = np.mean(close[:10])
-            is_above = current > ma10
-            if is_above:
-                above += 1
-            details.append(f"{name}={current:.1f}/MA10={ma10:.1f} {'✅' if is_above else '❌'}")
-        except Exception as e:
-            logger.warning(f"{name}({code}) 获取失败: {e}")
-
-    if above >= 3:
-        state, ok = "正常", True
-    elif above == 2:
-        state, ok = "不明", False
-    else:
-        state, ok = "走弱", False
-
-    tip = {
-        "正常": f"4指数中{above}/4站上MA10，市场状态正常",
-        "不明": "4指数中2/4站上MA10，方向不明，谨慎操作",
-        "走弱": f"4指数中仅{above}/4站上MA10，市场走弱，注意风险",
-    }[state]
-
-    logger.info(f"市场趋势: {state}({above}/4)  {'|'.join(details)}")
-    return {"ok": ok, "state": state, "count": above, "details": details, "tip": tip}
+    code = "932535.CSI"
+    end_date = datetime.now().date()
+    start_date = end_date - timedelta(days=60)
+    try:
+        with SessionLocal() as session:
+            rows = SqlMarketRepository(session).get_index_daily(code, start_date, end_date)
+        closes = [float(item.close_points) for item in rows if item.close_points is not None]
+        if len(closes) < 10:
+            return {"ok": False, "state": "数据不足", "count": 0, "total": 1, "index_code": code, "index_name": "全指等权", "details": [], "tip": "全指等权日线不足10条，M维度暂不亮灯"}
+        current = closes[-1]
+        ma10 = float(np.mean(closes[-10:]))
+        above = current > ma10
+        state = "正常" if above else "走弱"
+        return {
+            "ok": above, "state": state, "count": 1 if above else 0, "total": 1,
+            "index_code": code, "index_name": "全指等权", "current": round(current, 3), "ma10": round(ma10, 3),
+            "details": [f"全指等权={current:.2f}/MA10={ma10:.2f} {'✅' if above else '❌'}"],
+            "tip": f"全指等权{'站上' if above else '跌破'}MA10，市场状态{state}",
+        }
+    except Exception as exc:
+        logger.warning("全指等权市场趋势读取失败: %s", exc)
+        return {"ok": False, "state": "数据异常", "count": 0, "total": 1, "index_code": code, "index_name": "全指等权", "details": [], "tip": "全指等权市场数据读取异常"}
 
 
 # ═══════════════════════════════════════════

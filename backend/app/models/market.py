@@ -64,3 +64,22 @@ class DailyBasic(SourceProvenanceMixin, Base):
     free_float_shares: Mapped[Decimal | None] = mapped_column(Numeric(28, 4))
     total_market_cap_cny: Mapped[Decimal | None] = mapped_column(Numeric(28, 4))
     circulating_market_cap_cny: Mapped[Decimal | None] = mapped_column(Numeric(28, 4))
+
+
+class IndexDaily(SourceProvenanceMixin, Base):
+    """Index OHLC in index points (currently selected benchmark: 932535.CSI)."""
+
+    __tablename__ = "index_daily"
+    __table_args__ = (Index("ix_index_daily_trade_date", "trade_date"),)
+
+    ts_code: Mapped[str] = mapped_column(String(24), primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    open_points: Mapped[Decimal | None] = mapped_column(Numeric(20, 6))
+    high_points: Mapped[Decimal | None] = mapped_column(Numeric(20, 6))
+    low_points: Mapped[Decimal | None] = mapped_column(Numeric(20, 6))
+    close_points: Mapped[Decimal | None] = mapped_column(Numeric(20, 6))
+    prev_close_points: Mapped[Decimal | None] = mapped_column(Numeric(20, 6))
+    change_points: Mapped[Decimal | None] = mapped_column(Numeric(20, 6))
+    price_change_pct: Mapped[Decimal | None] = mapped_column(Numeric(16, 6))
+    volume_shares: Mapped[Decimal | None] = mapped_column(Numeric(28, 4))
+    amount_cny: Mapped[Decimal | None] = mapped_column(Numeric(28, 4))

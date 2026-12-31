@@ -6,7 +6,7 @@ from datetime import date, datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models.market import AdjustmentFactor, DailyBasic, DailyPrice
+from app.models.market import AdjustmentFactor, DailyBasic, DailyPrice, IndexDaily
 
 
 class SqlMarketRepository:
@@ -46,13 +46,19 @@ class SqlMarketRepository:
         return list(self.session.scalars(stmt.order_by(DailyPrice.ts_code, DailyPrice.trade_date)))
 
     def get_latest_trade_date(self, dataset: str = "daily_basic", end_date: date | None = None) -> date | None:
-        model = {"daily_price": DailyPrice, "adj_factor": AdjustmentFactor, "daily_basic": DailyBasic}.get(dataset)
+        model = {"daily_price": DailyPrice, "adj_factor": AdjustmentFactor, "daily_basic": DailyBasic, "index_daily": IndexDaily}.get(dataset)
         if model is None:
             raise ValueError(f"unknown market dataset: {dataset}")
         stmt = select(func.max(model.trade_date))
         if end_date is not None:
             stmt = stmt.where(model.trade_date <= end_date)
         return self.session.execute(stmt).scalar_one_or_none()
+
+    def get_index_daily(self, ts_code: str, start_date: date, end_date: date, as_of: datetime | None = None) -> list[IndexDaily]:
+        stmt = select(IndexDaily).where(IndexDaily.ts_code == ts_code.upper(), IndexDaily.trade_date >= start_date, IndexDaily.trade_date <= end_date)
+        if as_of is not None:
+            stmt = stmt.where(IndexDaily.available_at <= as_of)
+        return list(self.session.scalars(stmt.order_by(IndexDaily.trade_date)))
 
     def existing_trade_dates(self, dataset: str, start_date: date, end_date: date) -> set[date]:
         model = {"daily_price": DailyPrice, "adj_factor": AdjustmentFactor, "daily_basic": DailyBasic}.get(dataset)
@@ -62,7 +68,7 @@ class SqlMarketRepository:
         return set(self.session.scalars(stmt))
 
     def count_rows(self, dataset: str) -> int:
-        model = {"daily_price": DailyPrice, "adj_factor": AdjustmentFactor, "daily_basic": DailyBasic}.get(dataset)
+        model = {"daily_price": DailyPrice, "adj_factor": AdjustmentFactor, "daily_basic": DailyBasic, "index_daily": IndexDaily}.get(dataset)
         if model is None:
             raise ValueError(f"unknown market dataset: {dataset}")
         return int(self.session.execute(select(func.count()).select_from(model)).scalar_one())

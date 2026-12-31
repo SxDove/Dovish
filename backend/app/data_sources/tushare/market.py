@@ -27,6 +27,15 @@ class MarketBatch:
     trade_date: date
 
 
+@dataclass(frozen=True)
+class IndexDailyBatch:
+    dataset: str
+    provider: str
+    records: list[dict[str, Any]]
+    fetched_at: datetime
+    request_params: dict[str, Any]
+
+
 def _d(value: Any, multiplier: str | int | Decimal = 1) -> Decimal | None:
     return to_decimal(value, multiplier)
 
@@ -59,6 +68,30 @@ class TushareMarketSource:
 
     def fetch_daily_basic(self, trade_date: date) -> MarketBatch:
         return self._fetch("daily_basic", trade_date)
+
+    def fetch_index_daily(self, ts_code: str, start_date: date, end_date: date) -> IndexDailyBatch:
+        code = ts_code.strip().upper()
+        params = {"ts_code": code, "start_date": start_date.strftime("%Y%m%d"), "end_date": end_date.strftime("%Y%m%d")}
+        client = self._client_factory()
+        client.wait_for_rate_limit()
+        raw = client.pro.index_daily(**params)
+        rows = [] if raw is None else raw.to_dict(orient="records")
+        records = [self._normalize_index(row) for row in rows]
+        return IndexDailyBatch("index_daily", self.provider, records, datetime.now(timezone.utc), {"ts_code": code, "start_date": start_date.isoformat(), "end_date": end_date.isoformat()})
+
+    def _normalize_index(self, raw: dict[str, Any]) -> dict[str, Any]:
+        ts_code = str(clean_value(raw.get("ts_code")) or "").strip().upper()
+        trade_date = parse_date(raw.get("trade_date"))
+        if not ts_code or trade_date is None:
+            raise ValueError("invalid index_daily identity")
+        values = {
+            "open_points": _d(raw.get("open")), "high_points": _d(raw.get("high")), "low_points": _d(raw.get("low")),
+            "close_points": _d(raw.get("close")), "prev_close_points": _d(raw.get("pre_close")), "change_points": _d(raw.get("change")),
+            "price_change_pct": _d(raw.get("pct_chg")), "volume_shares": _d(raw.get("vol"), 100), "amount_cny": _d(raw.get("amount"), 1000),
+        }
+        row = {"ts_code": ts_code, "trade_date": trade_date, **values, "source": self.provider, "available_at": _close_available_at(trade_date)}
+        row["source_hash"] = source_hash({k: (str(v) if isinstance(v, Decimal) else v.isoformat() if hasattr(v, "isoformat") else v) for k, v in row.items() if k not in {"source", "available_at"}})
+        return row
 
     def _normalize(self, dataset: str, raw: dict[str, Any], trade_date: date) -> dict[str, Any]:
         source = self.provider

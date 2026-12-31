@@ -24,10 +24,10 @@ from app.repositories.financial_reader import SqlFinancialRepository  # noqa: E4
 from app.repositories.market_reader import SqlMarketRepository  # noqa: E402
 from app.repositories.metadata_reader import SqlMetadataRepository  # noqa: E402
 from app.services.ingestion import (  # noqa: E402
-    FINANCIAL_DATASETS, MARKET_DATASETS, FinancialIngestionService, MarketIngestionService, MetadataIngestionService,
+    EQUAL_WEIGHT_INDEX_CODE, FINANCIAL_DATASETS, MARKET_DATASETS, FinancialIngestionService, MarketIngestionService, MetadataIngestionService,
 )
 
-_GROUPS = {"metadata": ("instruments", "trade_calendar"), "market": MARKET_DATASETS, "financial": FINANCIAL_DATASETS}
+_GROUPS = {"metadata": ("instruments", "trade_calendar"), "market": MARKET_DATASETS, "benchmark": ("index_daily",), "financial": FINANCIAL_DATASETS}
 
 
 def parse_date(value: str) -> date:
@@ -75,6 +75,7 @@ def print_summary() -> None:
             print(f"instrument_{asset_type}:", metadata.count_instruments(asset_type))
         for dataset in MARKET_DATASETS:
             print(f"{dataset}_rows:", market.count_rows(dataset))
+        print("index_daily_rows:", market.count_rows("index_daily"))
         for dataset in FINANCIAL_DATASETS:
             print(f"{dataset}_rows:", financial.count_rows(dataset))
 
@@ -102,10 +103,10 @@ def main() -> int:
     requested: list[str] = []
     for token in (item.strip() for item in args.datasets.split(",") if item.strip()):
         if token == "all":
-            requested.extend(["instruments", "trade_calendar", *MARKET_DATASETS, *FINANCIAL_DATASETS])
+            requested.extend(["instruments", "trade_calendar", *MARKET_DATASETS, "index_daily", *FINANCIAL_DATASETS])
         elif token in _GROUPS:
             requested.extend(_GROUPS[token])
-        elif token in ("instruments", "trade_calendar", *MARKET_DATASETS, *FINANCIAL_DATASETS):
+        elif token in ("instruments", "trade_calendar", *MARKET_DATASETS, "index_daily", *FINANCIAL_DATASETS):
             requested.append(token)
         else:
             parser.error(f"unsupported dataset: {token}")
@@ -138,6 +139,10 @@ def main() -> int:
         for dataset in market_requested:
             outcome = sync_market_dataset(dataset)
             print(f"{dataset}: {market_start}..{args.end} fetched={outcome.rows_fetched} written={outcome.rows_written} chunks={outcome.chunks} run_id={outcome.run_id}")
+
+    if "index_daily" in requested:
+        outcome = market_service.sync_index_daily(EQUAL_WEIGHT_INDEX_CODE, market_start, args.end)
+        print(f"index_daily {EQUAL_WEIGHT_INDEX_CODE}: {market_start}..{args.end} fetched={outcome.rows_fetched} written={outcome.rows_written} run_id={outcome.run_id}")
 
     financial_service = FinancialIngestionService()
     for dataset in (item for item in requested if item in FINANCIAL_DATASETS):
