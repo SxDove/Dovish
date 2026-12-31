@@ -562,7 +562,7 @@ export default function MonitorPage() {
         ))}
       </section>
 
-      {backendUp === false && <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs leading-5 text-rose-700">后端监控接口不可达：请确认 http://127.0.0.1:8000 已启动。当前页面的前端状态仍然有效，后端数据为上次成功检测的缓存展示。</div>}
+      {backendUp === false && <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs leading-5 text-rose-700">后端监控接口不可达：请确认 http://localhost:8000 已启动。当前页面的前端状态仍然有效，后端数据为上次成功检测的缓存展示。</div>}
     </div>
   );
 }

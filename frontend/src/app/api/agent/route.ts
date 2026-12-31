@@ -1,7 +1,8 @@
 import OpenAI from "openai";
+import { getApiUrl } from "@/lib/get-api-url";
 
 // Agent 模型网关：服务端路由，后端在本地运行
-const API = "http://127.0.0.1:8000";
+const API = getApiUrl();
 
 const client = new OpenAI({
   apiKey: process.env.DEEPSEEK_API_KEY,

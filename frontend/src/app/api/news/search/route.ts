@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getApiUrl } from "@/lib/get-api-url";
 
 // 服务端路由，后端在本地运行
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE = getApiUrl();
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);

@@ -4,7 +4,7 @@ Dovish 是一个由 Next.js 前端和 FastAPI 后端组成的 A 股量化分析�
 
 ## 从这里开始
 
-- 日常启动：运行根目录的 `start.bat`，前端地址为 `http://localhost:3000`，后端文档为 `http://127.0.0.1:8000/docs`。
+- 日常启动：运行根目录的 `start.bat`，前端地址为 `http://localhost:3000`，后端文档为 `http://localhost:8000/docs`。本地 API 统一走 `localhost`，避免 VS Code 的云主机端口转发占用 `127.0.0.1`。
 - 系统监控台：`http://localhost:3000/monitor`。`start.bat` 会在前后端就绪后自动打开监控台和首页。
 - 新机器部署与后端分层：阅读 [docs/开发文档.md](docs/开发文档.md)。
 - 浏览全部目录：打开 `docs/项目目录.html`。该页面由 `tools/build_project_catalog.py` 根据当前文件生成。
