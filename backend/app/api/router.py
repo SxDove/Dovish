@@ -8,6 +8,7 @@ from fastapi import APIRouter
 
 from app.api.monitor import router as monitor_router
 from app.api.news import router as news_router
+from app.api.v1 import router as database_query_router
 from app.legacy.http.canslim import router as canslim_router
 from app.legacy.http.global_news import router as global_news_router
 from app.legacy.http.industry_chain import router as industry_chain_router
@@ -30,5 +31,6 @@ ROUTERS: tuple[APIRouter, ...] = (
     industry_chain_router,
     global_news_router,
     smallcap_router,
+    database_query_router,
     monitor_router,
 )
