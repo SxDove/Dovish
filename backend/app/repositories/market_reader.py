@@ -109,6 +109,45 @@ class SqlMarketRepository:
             stmt = stmt.where(DailyPrice.available_at <= as_of)
         return list(self.session.execute(stmt))
 
+    def get_adjusted_close_snapshots(self, trade_dates: list[date]) -> list:
+        """Return (code, date, close * adjustment factor) for signal calculations."""
+        if not trade_dates:
+            return []
+        adjusted_close = DailyPrice.close_price_cny * AdjustmentFactor.adjustment_factor
+        stmt = select(DailyPrice.ts_code, DailyPrice.trade_date, adjusted_close).join(
+            AdjustmentFactor,
+            (AdjustmentFactor.ts_code == DailyPrice.ts_code) & (AdjustmentFactor.trade_date == DailyPrice.trade_date),
+        ).where(
+            DailyPrice.trade_date.in_(trade_dates),
+            DailyPrice.close_price_cny.is_not(None),
+            AdjustmentFactor.adjustment_factor.is_not(None),
+        ).order_by(DailyPrice.trade_date, DailyPrice.ts_code)
+        return list(self.session.execute(stmt))
+
+    def get_adjusted_ohlc_for_codes(self, codes: list[str], start_date: date, end_date: date) -> list:
+        """Return adjusted OHLC rows for selected backtest holdings."""
+        if not codes:
+            return []
+        factor = AdjustmentFactor.adjustment_factor
+        stmt = select(
+            DailyPrice.ts_code,
+            DailyPrice.trade_date,
+            DailyPrice.open_price_cny * factor,
+            DailyPrice.high_price_cny * factor,
+            DailyPrice.low_price_cny * factor,
+            DailyPrice.close_price_cny * factor,
+        ).join(
+            AdjustmentFactor,
+            (AdjustmentFactor.ts_code == DailyPrice.ts_code) & (AdjustmentFactor.trade_date == DailyPrice.trade_date),
+        ).where(
+            DailyPrice.ts_code.in_([item.upper() for item in codes]),
+            DailyPrice.trade_date >= start_date,
+            DailyPrice.trade_date <= end_date,
+            DailyPrice.close_price_cny.is_not(None),
+            factor.is_not(None),
+        ).order_by(DailyPrice.ts_code, DailyPrice.trade_date)
+        return list(self.session.execute(stmt))
+
     def existing_trade_dates(self, dataset: str, start_date: date, end_date: date) -> set[date]:
         model = {"daily_price": DailyPrice, "adj_factor": AdjustmentFactor, "daily_basic": DailyBasic}.get(dataset)
         if model is None:

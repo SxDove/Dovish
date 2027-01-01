@@ -14,6 +14,7 @@ from app.services.analytics.canslim import (
     calculate_25day_momentum, calculate_annual_net_income_cagr, calculate_ibd_return, calculate_latest_quarter_profit_qoq,
     percentile_ranks, score_canslim,
 )
+from app.services.analytics.sector import equal_weight_industry_returns, rank_industries
 
 _CN = timezone(timedelta(hours=8))
 _EQUAL_WEIGHT = "932535.CSI"
@@ -106,15 +107,23 @@ class CanslimScreeningService:
                 sector_pct[code] = (index + 1) / len(ordered)
                 sector_rank[code] = (index + 1, len(ordered))
         s5, s10, s20 = (snapshots[anchors[key]] for key in ("d5", "d10", "d20"))
-        sector_returns = {}
-        for industry, members in sector_members.items():
-            periods = {}
-            for label, base in (("d5", s5), ("d10", s10), ("d20", s20)):
-                values = [now[c]["close"] / base[c]["close"] - 1 for c in members if c in base and base[c]["close"] > 0 and c in now]
-                periods[label] = sum(values) / len(values) if values else 0.0
-            periods["avg"] = sum(periods.values()) / 3
-            sector_returns[industry] = periods
-        sectors_sorted = sorted(sector_returns, key=lambda name: sector_returns[name]["avg"], reverse=True)
+        period_industry_returns = {}
+        for label, base in (("d5", s5), ("d10", s10), ("d20", s20)):
+            stock_returns = {
+                c: now[c]["close"] / base[c]["close"] - 1
+                for members in sector_members.values() for c in members
+                if c in now and c in base and base[c]["close"] > 0
+            }
+            period_industry_returns[label] = equal_weight_industry_returns(stock_returns, industry_by_code)
+        industry_names = set().union(*(returns.keys() for returns in period_industry_returns.values()))
+        sector_returns = {
+            industry: {
+                **{label: period_industry_returns[label].get(industry, 0.0) for label in ("d5", "d10", "d20")},
+                "avg": sum(period_industry_returns[label].get(industry, 0.0) for label in ("d5", "d10", "d20")) / 3,
+            }
+            for industry in industry_names
+        }
+        sectors_sorted = [name for name, _ in rank_industries({name: values["avg"] for name, values in sector_returns.items()}, ascending=False)]
         top_sectors = set(sectors_sorted[:6])
         top30 = set(sectors_sorted[:30])
         candidates = [row for row in candidates if (industry_by_code.get(row[0].ts_code) in top30 if top30 else True) and sector_pct.get(row[0].ts_code, 0) <= 0.5]

@@ -124,7 +124,11 @@ def main() -> int:
         print(f"instruments: fetched={outcome.rows_fetched} written={outcome.rows_written} chunks={outcome.chunks} run_id={outcome.run_id}")
     if "trade_calendar" in requested:
         today = date.today()
-        outcome = metadata_service.sync_trade_calendar(date(today.year - 1, 1, 1), date(today.year + 1, 12, 31), ["SSE"])
+        calendar_start = date(today.year - 1, 1, 1)
+        if args.start is not None:
+            calendar_start = min(calendar_start, date(args.start.year, 1, 1))
+        calendar_end = max(date(today.year + 1, 12, 31), date(args.end.year + 1, 12, 31))
+        outcome = metadata_service.sync_trade_calendar(calendar_start, calendar_end, ["SSE"])
         print(f"trade_calendar: fetched={outcome.rows_fetched} written={outcome.rows_written} chunks={outcome.chunks} run_id={outcome.run_id}")
 
     market_service = MarketIngestionService()

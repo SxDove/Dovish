@@ -2,6 +2,7 @@
 from fastapi import APIRouter
 
 from app.api.agent import router as agent_router
+from app.api.backtest import router as backtest_router
 from app.api.database import router as database_console_router
 from app.api.monitor import router as monitor_router
 from app.api.news import router as news_router
@@ -11,6 +12,7 @@ ROUTERS: tuple[APIRouter, ...] = (
     news_router,
     database_query_router,
     database_console_router,
+    backtest_router,
     agent_router,
     monitor_router,
 )
