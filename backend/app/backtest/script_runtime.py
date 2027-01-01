@@ -1448,7 +1448,7 @@ class StrategyRuntime:
                 }
                 for order in self.orders
             ],
-            "rebalances": [], "logs": self.logs[-200:], "records": self.records,
+            "logs": self.logs[-200:], "records": self.records,
             "open_positions": [
                 {
                     "ts_code": code, "name": self._instruments[code].name if code in self._instruments else code,

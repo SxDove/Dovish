@@ -1,1 +1,1 @@
-"""Deterministic backtest research engine for Dovish."""
+"""Self-built script backtest engine for Dovish."""

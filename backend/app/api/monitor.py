@@ -66,7 +66,7 @@ ROUTE_LABELS = {
     "GET /api/v1/database/sync": "数据库同步进度",
     "POST /api/v1/database/sync": "数据库增量同步",
     "GET /api/v1/agent/capabilities": "Agent 能力与工具清单",
-    "POST /api/v1/backtests/runs": "行业跌幅反转单组回测",
+    "POST /api/v1/backtests/script-runs": "自由 Python 策略回测",
     "GET /api/global-news": "全球财经快讯",
     "GET /api/news/search": "个股新闻搜索",
     "GET /api/v1/screen/canslim": "CANSLIM 全市场扫描",

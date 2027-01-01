@@ -3,9 +3,7 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
-from pydantic import ValidationError
 
-from app.backtest.contracts import BacktestRequest
 from app.backtest.metrics import performance_metrics, weekly_return_series
 from app.backtest.script_runtime import StrategyExecutionError, nth_period_dates, validate_strategy_ast
 from app.services.analytics.sector import equal_weight_industry_returns, rank_industries
@@ -39,13 +37,6 @@ def test_weekly_returns_win_rate_and_flat_curve_guards():
     assert metrics["weekly_win_rate_pct"] == 66.6667
     flat = performance_metrics([100.0, 100.0, 100.0])
     assert flat["max_drawdown_pct"] == 0.0 and flat["sharpe_ratio"] is None and flat["sortino_ratio"] is None
-
-
-def test_backtest_request_requires_explicit_stock_scope():
-    with pytest.raises(ValidationError):
-        BacktestRequest(n=60, m=2, p=3, start_date=date(2026, 1, 1), end_date=date(2026, 12, 1))
-    request = BacktestRequest(n=60, m=2, p=3, stock_scope="per_industry", start_date=date(2026, 1, 1), end_date=date(2026, 12, 1))
-    assert request.stock_scope == "per_industry"
 
 
 def test_strategy_ast_sandbox_allows_functions_and_rejects_escape_surfaces():
