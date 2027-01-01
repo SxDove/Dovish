@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from app.backtest.contracts import BacktestRequest
 from app.backtest.metrics import performance_metrics, weekly_return_series
-from app.backtest.script_runtime import StrategyExecutionError, validate_strategy_ast
+from app.backtest.script_runtime import StrategyExecutionError, nth_period_dates, validate_strategy_ast
 from app.services.analytics.sector import equal_weight_industry_returns, rank_industries
 
 
@@ -58,3 +58,11 @@ def test_strategy_ast_sandbox_allows_functions_and_rejects_escape_surfaces():
     ):
         with pytest.raises(StrategyExecutionError):
             validate_strategy_ast(code)
+
+
+def test_joinquant_style_weekly_monthly_ordinals_clamp_and_count_from_end():
+    days = [date(2026, 1, 5), date(2026, 1, 6), date(2026, 1, 7), date(2026, 2, 2), date(2026, 2, 3)]
+    assert nth_period_dates(days, "week", 1) == {date(2026, 1, 5), date(2026, 2, 2)}
+    assert nth_period_dates(days, "week", -1) == {date(2026, 1, 7), date(2026, 2, 3)}
+    assert nth_period_dates(days, "month", 1) == {date(2026, 1, 5), date(2026, 2, 2)}
+    assert nth_period_dates(days, "month", 10) == {date(2026, 1, 7), date(2026, 2, 3)}

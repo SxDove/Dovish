@@ -14,6 +14,8 @@ class ScriptBacktestRequest(BaseModel):
     commission_bps: float = Field(default=3.0, ge=0, le=500)
     stamp_duty_sell_bps: float = Field(default=5.0, ge=0, le=500)
     slippage_bps: float = Field(default=5.0, ge=0, le=500)
+    min_commission: float = Field(default=5.0, ge=0, le=1000)
+    volume_ratio: float = Field(default=0.25, gt=0, le=1)
     risk_free_rate: float = Field(default=0.0, ge=0, le=1)
     benchmark_code: str = "932535.CSI"
 

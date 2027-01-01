@@ -235,12 +235,18 @@ class IndustryDropBacktestEngine:
             })
 
         dates = [date.fromisoformat(item["date"]) for item in equity_curve]
-        strategy_metrics = performance_metrics([item["equity"] for item in equity_curve], dates, risk_free_rate=request.risk_free_rate)
+        aligned_benchmark = [item["benchmark_equity"] for item in equity_curve]
+        strategy_metrics = performance_metrics(
+            [item["equity"] for item in equity_curve], dates,
+            risk_free_rate=request.risk_free_rate,
+            initial_equity=request.initial_capital,
+            benchmark_equity=aligned_benchmark if all(value is not None for value in aligned_benchmark) else None,
+        )
         benchmark_values = [item["benchmark_equity"] for item in equity_curve if item["benchmark_equity"] is not None]
         benchmark_dates = [item_date for item_date, item in zip(dates, equity_curve) if item["benchmark_equity"] is not None]
         benchmark_metrics = performance_metrics(benchmark_values, benchmark_dates, risk_free_rate=request.risk_free_rate) if len(benchmark_values) >= 2 else None
-        excess_cumulative = None
-        if strategy_metrics["cumulative_return_pct"] is not None and benchmark_metrics and benchmark_metrics["cumulative_return_pct"] is not None:
+        excess_cumulative = strategy_metrics.get("geometric_excess_return_pct")
+        if excess_cumulative is None and strategy_metrics["cumulative_return_pct"] is not None and benchmark_metrics and benchmark_metrics["cumulative_return_pct"] is not None:
             excess_cumulative = round(strategy_metrics["cumulative_return_pct"] - benchmark_metrics["cumulative_return_pct"], 4)
         strategy_metrics.update({
             "trade_count": len(trades),

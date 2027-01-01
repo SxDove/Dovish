@@ -17,6 +17,20 @@ class SqlIndustryRepository:
         stmt = select(IndustryClassification).where(IndustryClassification.level == level, IndustryClassification.src_version == src_version).order_by(IndustryClassification.index_code)
         return list(self.session.scalars(stmt))
 
+    def list_memberships(self, *, src_version: str = "SW2021") -> list[IndustryMemberHistory]:
+        """Load all membership intervals once for in-memory point-in-time lookup.
+
+        Backtests call industry lookup on every trade and signal date. Querying
+        the full table for each date makes a one-year script backtest spend most
+        of its time scanning the same rows repeatedly.
+        """
+        stmt = (
+            select(IndustryMemberHistory)
+            .where(IndustryMemberHistory.src_version == src_version)
+            .order_by(IndustryMemberHistory.ts_code, IndustryMemberHistory.in_date)
+        )
+        return list(self.session.scalars(stmt))
+
     def members_as_of(self, trade_date: date, *, src_version: str = "SW2021") -> list[IndustryMemberHistory]:
         stmt = select(IndustryMemberHistory).where(
             IndustryMemberHistory.src_version == src_version,

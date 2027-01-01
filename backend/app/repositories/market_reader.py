@@ -149,6 +149,31 @@ class SqlMarketRepository:
         ).order_by(DailyPrice.ts_code, DailyPrice.trade_date)
         return list(self.session.execute(stmt))
 
+    def get_trading_bars_for_codes(self, codes: list[str], start_date: date, end_date: date) -> list:
+        """Return raw OHLCV, previous close, turnover and adj factor for script backtests.
+
+        Cash accounting uses unadjusted prices.  The cumulative adjustment factor
+        lets the strategy-facing data portal build pre/post-adjusted research
+        series without changing the prices used to fill orders.
+        """
+        if not codes:
+            return []
+        stmt = select(
+            DailyPrice.ts_code, DailyPrice.trade_date,
+            DailyPrice.open_price_cny, DailyPrice.high_price_cny, DailyPrice.low_price_cny, DailyPrice.close_price_cny,
+            DailyPrice.prev_close_price_cny, DailyPrice.volume_shares, DailyPrice.amount_cny,
+            AdjustmentFactor.adjustment_factor,
+        ).join(
+            AdjustmentFactor,
+            (AdjustmentFactor.ts_code == DailyPrice.ts_code) & (AdjustmentFactor.trade_date == DailyPrice.trade_date),
+        ).where(
+            DailyPrice.ts_code.in_([item.upper() for item in codes]),
+            DailyPrice.trade_date >= start_date,
+            DailyPrice.trade_date <= end_date,
+            DailyPrice.close_price_cny.is_not(None),
+        ).order_by(DailyPrice.ts_code, DailyPrice.trade_date)
+        return list(self.session.execute(stmt))
+
     def existing_trade_dates(self, dataset: str, start_date: date, end_date: date) -> set[date]:
         model = {"daily_price": DailyPrice, "adj_factor": AdjustmentFactor, "daily_basic": DailyBasic}.get(dataset)
         if model is None:
