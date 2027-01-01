@@ -733,6 +733,7 @@ class StrategyRuntime:
         self._code_industry_cache: dict[date, dict[str, str]] = {}
         self._smallcap_cache: dict[tuple[Any, ...], pd.DataFrame] = {}
         self._adjusted_return_cache: dict[tuple[date, int, date], dict[str, float]] = {}
+        self.corporate_actions: list[dict[str, Any]] = []
         loader = getattr(self.industry, "list_memberships", None)
         self._industry_memberships = list(loader()) if callable(loader) else None
         self._memberships_by_code: dict[str, list[Any]] = {}
@@ -1215,6 +1216,52 @@ class StrategyRuntime:
             if price is not None:
                 position.last_price = price
 
+    def _apply_corporate_actions(self, day: date) -> None:
+        """Adjust shares/cost when the cumulative adjustment factor changes.
+
+        Tushare adj_factor jumps on ex-right/ex-dividend dates. Cash execution
+        uses raw prices, so leaving share counts unchanged turns a corporate
+        action into a fictitious loss. We capitalise the factor ratio into
+        shares and convert fractional shares to cash at the ex-right reference
+        price. This preserves total-return continuity without pretending to
+        know the separate cash-dividend/bonus split.
+        """
+        index = self.portal.date_index.get(day)
+        if index is None or index == 0:
+            return
+        previous_day = self.all_dates[index - 1]
+        for code, position in list(dict.items(self.portfolio.positions)):
+            current_bar = self.portal.bar(code, day)
+            previous_bar = self.portal.bar(code, previous_day)
+            if not current_bar or not previous_bar or position.amount <= 0:
+                continue
+            previous_factor = float(previous_bar.get("factor", 1.0))
+            current_factor = float(current_bar.get("factor", 1.0))
+            if previous_factor <= 0 or current_factor <= previous_factor + 1e-12:
+                continue
+            ratio = current_factor / previous_factor
+            old_amount = position.amount
+            raw_new_amount = old_amount * ratio
+            new_amount = int(raw_new_amount)
+            if new_amount <= 0:
+                continue
+            fractional = raw_new_amount - new_amount
+            reference_price = float(current_bar.get("pre_close") or (float(previous_bar["close"]) / ratio))
+            cash_in_lieu = fractional * reference_price
+            old_cost = position.avg_cost * position.amount
+            position.avg_cost = old_cost / new_amount
+            position.amount = new_amount
+            position.closeable_amount = int(position.closeable_amount * ratio)
+            position.today_bought = int(position.today_bought * ratio)
+            self.portfolio.cash += cash_in_lieu
+            event = {
+                "date": day.isoformat(), "ts_code": code, "factor_ratio": round(ratio, 8),
+                "old_amount": old_amount, "new_amount": new_amount,
+                "cash_in_lieu": round(cash_in_lieu, 2),
+            }
+            self.corporate_actions.append(event)
+            self.logger.info("除权除息调整 %s: 股数×%.6f → %d，碎股现金 %.2f", code, ratio, new_amount, cash_in_lieu)
+
     def _next_order(self, code: str, side: str, amount: float, style: Any = None) -> Order:
         self._order_seq += 1
         limit = getattr(style, "limit_price", None)
@@ -1491,6 +1538,7 @@ class StrategyRuntime:
         for day_index, day in enumerate(trade_days, start=1):
             self.current_day = day
             self.portfolio.new_day()
+            self._apply_corporate_actions(day)
             events: list[tuple[dt_time, int, int, str, Any]] = []
             for task in self.tasks:
                 if day in task.dates:
@@ -1603,7 +1651,7 @@ class StrategyRuntime:
                 }
                 for order in self.orders
             ],
-            "logs": self.logs[-200:], "records": self.records,
+            "logs": self.logs[-200:], "records": self.records, "corporate_actions": self.corporate_actions,
             "open_positions": [
                 {
                     "ts_code": code, "name": self._instruments[code].name if code in self._instruments else code,
@@ -1620,6 +1668,6 @@ class StrategyRuntime:
                 "涨跌停按昨收及板块规则推算（主板10%、双创20%、北交所30%，上市前5个交易日不限制）；不拿今天的ST名称回推历史5%涨跌停，历史ST时点状态尚未单独建表",
                 "日频数据无法还原分钟路径：盘中任意 HH:MM 任务按开盘价与开盘成交量撮合；限价单仅在开盘或收盘回调按当日高低价判断",
                 "attribute_history 返回当前日之前的日线，默认前复权；get_price 可通过 fq=None/pre/qfq/post/hfq 取数，并受当前时点可见范围约束",
-                "未接入历史分红送转现金入账、配股、分钟/tick撮合、融资融券和期货；复权因子只用于研究序列与总回报基准",
+                "复权因子变化时按比例调整持股数、成本并将碎股折入现金，以保持总回报连续；未拆分现金分红与送转明细，也未处理配股、分钟/tick、融资融券和期货",
             ],
         }

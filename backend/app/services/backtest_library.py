@@ -15,7 +15,7 @@ from app.models.backtest import BacktestRun, Strategy, StrategyVersion
 from app.repositories.strategy_store import StrategyRepository
 
 
-ENGINE_VERSION = "dovish_script_v2"
+ENGINE_VERSION = "dovish_script_v3"
 STRATEGY_SDK_VERSION = "dovish-script-api-v2"
 
 

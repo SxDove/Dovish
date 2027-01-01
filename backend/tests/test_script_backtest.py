@@ -372,3 +372,25 @@ def test_industry_return_apis_rank_equal_weight_decline_and_internal_stock_drop(
     stocks = runtime._get_industry_stock_returns("801930.SI", 2)
     assert stocks["ts_code"].tolist() == ["600010.SH", "000002.SZ"]
     assert stocks["return_pct"].tolist() == pytest.approx([-30.0, -20.0])
+
+
+def test_corporate_action_factor_jump_increases_shares_and_adjusts_cost(monkeypatch):
+    rows = [
+        bar_row("300533.SZ", D1, previous=10, open_price=10, high=10, low=10, close=10, factor=1.0),
+        bar_row("300533.SZ", D2, previous=6.67, open_price=6.7, high=6.8, low=6.6, close=6.75, factor=1.5),
+    ]
+    runtime = build_runtime(monkeypatch, rows, name="冰川网络")
+    at_open(runtime, D1)
+    bought = runtime._order("300533.SZ", 1000)
+    assert bought is not None and bought.filled == 1000
+    runtime.portfolio.new_day()
+    runtime.current_day = D2
+    runtime._apply_corporate_actions(D2)
+    position = runtime.portfolio.positions["300533.SZ"]
+    assert position.amount == 1500 and position.closeable_amount == 1500
+    assert position.avg_cost == pytest.approx(10005 / 1500)
+    assert runtime.portfolio.cash == pytest.approx(89995.0)
+    assert runtime.corporate_actions[0]["factor_ratio"] == pytest.approx(1.5)
+    runtime.phase = "open"
+    runtime._mark_positions("open")
+    assert position.value == pytest.approx(1500 * 6.7)
