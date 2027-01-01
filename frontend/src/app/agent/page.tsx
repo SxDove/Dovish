@@ -33,8 +33,10 @@ export default function AgentPage() {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
+  const locked = busy || deletingId !== null;
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, latestRun]);
 
@@ -78,6 +80,23 @@ export default function AgentPage() {
     setSessionId(null); setMessages([]); setLatestRun(null); setAnswers({}); setError(""); setInput("");
   };
 
+  const deleteSession = async (item: SessionItem) => {
+    if (locked) return;
+    if (!window.confirm("永久删除会话 #" + item.id + " 及全部消息、工具调用和证据？此操作无法恢复。")) return;
+    setDeletingId(item.id);
+    setError("");
+    try {
+      await apiRequest<{ deleted: boolean }>("/api/v1/agent/sessions/" + item.id, { method: "DELETE" });
+      const remaining = sessions.filter((session) => session.id !== item.id);
+      setSessions(remaining);
+      if (sessionId === item.id) {
+        newConversation();
+        if (remaining[0]) await loadSession(remaining[0].id);
+      }
+    } catch (err: unknown) { setError(err instanceof Error ? err.message : "会话删除失败"); }
+    finally { setDeletingId(null); }
+  };
+
   const send = async () => {
     const content = input.trim();
     if (!content || busy) return;
@@ -106,10 +125,16 @@ export default function AgentPage() {
   return (
     <div className="grid h-[calc(100vh-100px)] gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
       <aside className="flex min-h-0 flex-col rounded-2xl border border-border bg-white/90 p-3 shadow-sm">
-        <button type="button" onClick={newConversation} disabled={busy} className="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40">＋ 新建研究会话</button>
+        <button type="button" onClick={newConversation} disabled={locked} className="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40">＋ 新建研究会话</button>
         <div className="mt-3 flex-1 space-y-1 overflow-auto">
           {sessions.length === 0 && <p className="px-2 py-8 text-center text-xs text-accent-light">还没有历史会话</p>}
-          {sessions.map((item) => <button key={item.id} type="button" disabled={busy} onClick={() => { void loadSession(item.id); }} className={"block w-full rounded-xl px-3 py-2.5 text-left text-xs transition " + (item.id === sessionId ? "bg-amber-50 font-semibold text-amber-900" : "text-accent-light hover:bg-stone-50")}><div className="line-clamp-2">{item.title}</div><div className="mt-1 font-mono text-[9px] opacity-60">#{item.id} · {item.updated_at.slice(0, 16).replace("T", " ")}</div></button>)}
+          {sessions.map((item) => {
+            const selected = item.id === sessionId;
+            return <div key={item.id} className={"group flex items-stretch rounded-xl transition " + (selected ? "bg-amber-50 font-semibold text-amber-900" : "text-accent-light hover:bg-stone-50")}>
+              <button type="button" disabled={locked} onClick={() => { void loadSession(item.id); }} className="min-w-0 flex-1 px-3 py-2.5 text-left text-xs disabled:opacity-50"><div className="line-clamp-2">{item.title}</div><div className="mt-1 font-mono text-[9px] opacity-60">#{item.id} · {item.updated_at.slice(0, 16).replace("T", " ")}</div></button>
+              <button type="button" disabled={locked} onClick={() => { void deleteSession(item); }} aria-label={"删除会话 #" + item.id} title="永久删除会话" className="shrink-0 rounded-xl px-2 text-[10px] font-semibold text-stone-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30">{deletingId === item.id ? "…" : "删除"}</button>
+            </div>;
+          })}
         </div>
         <div className="mt-3 rounded-xl border border-border bg-stone-50 p-3 text-[11px] leading-5 text-accent-light"><b className="text-foreground">正式 Agent Runtime</b><p className="mt-1">事实来自只读 PostgreSQL 工具；参数有歧义时暂停在 waiting_user，回答后沿用同一 run_id 恢复。</p></div>
       </aside>
@@ -145,7 +170,7 @@ export default function AgentPage() {
                     </div>
                   ))}
                 </div>
-                <button type="button" onClick={() => { void resume(); }} disabled={busy} className="mt-4 rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-amber-700 disabled:opacity-40">{busy ? "继续分析中…" : "提交回答并继续"}</button>
+                <button type="button" onClick={() => { void resume(); }} disabled={locked} className="mt-4 rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-amber-700 disabled:opacity-40">{busy ? "继续分析中…" : "提交回答并继续"}</button>
               </div>
             )}
 
@@ -164,8 +189,8 @@ export default function AgentPage() {
 
         <div className="shrink-0 border-t border-border bg-white px-4 py-3">
           <form onSubmit={(event) => { event.preventDefault(); void send(); }} className="mx-auto flex max-w-4xl gap-3">
-            <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="输入研究问题，例如：600519.SH 在 2026-12-30 的收盘价是多少？" disabled={busy || latestRun?.status === "waiting_user"} className="flex-1 rounded-xl border border-border bg-background px-4 py-2.5 text-sm outline-none disabled:opacity-40" />
-            <button type="submit" disabled={busy || !input.trim() || latestRun?.status === "waiting_user"} className="rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-30">{busy ? "分析中…" : "发送"}</button>
+            <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="输入研究问题，例如：600519.SH 在 2026-12-30 的收盘价是多少？" disabled={locked || latestRun?.status === "waiting_user"} className="flex-1 rounded-xl border border-border bg-background px-4 py-2.5 text-sm outline-none disabled:opacity-40" />
+            <button type="submit" disabled={locked || !input.trim() || latestRun?.status === "waiting_user"} className="rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-30">{busy ? "分析中…" : "发送"}</button>
           </form>
         </div>
       </main>

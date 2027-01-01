@@ -75,3 +75,11 @@ def get_agent_session(session_id: int, runtime: AgentRuntime = Depends(_runtime)
         return runtime.get_session(session_id)
     except AgentToolError as exc:
         raise HTTPException(404, str(exc)) from exc
+
+
+@router.delete("/sessions/{session_id}")
+def delete_agent_session(session_id: int, runtime: AgentRuntime = Depends(_runtime)):
+    try:
+        return runtime.delete_session(session_id)
+    except AgentToolError as exc:
+        raise HTTPException(404 if "不存在" in str(exc) else 409, str(exc)) from exc

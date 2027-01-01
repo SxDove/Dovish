@@ -290,3 +290,17 @@ class AgentRuntime:
         if run is not None:
             payload["latest_run"] = self.run_detail(run.id)
         return payload
+
+    def delete_session(self, session_id: int) -> dict[str, Any]:
+        """Permanently delete a session; database FKs cascade messages, runs and evidence."""
+        agent_session = self.session.get(AgentSession, session_id)
+        if agent_session is None:
+            raise AgentToolError(f"Agent 会话不存在: {session_id}")
+        active_run_id = self.session.scalar(
+            select(AgentRun.id).where(AgentRun.session_id == session_id, AgentRun.status == "running").limit(1)
+        )
+        if active_run_id is not None:
+            raise AgentToolError(f"Agent 会话正在运行 run #{active_run_id}，请等待完成后再删除")
+        self.session.delete(agent_session)
+        self.session.commit()
+        return {"deleted": True, "session_id": session_id, "mode": "hard_delete"}

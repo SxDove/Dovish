@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
+
+import pytest
 
 from app.agent.runtime import AgentRuntime
 from app.agent.runtime_contracts import AgentResumeRequest, AgentRunRequest
+from app.agent.tools.base import AgentToolError
 from app.agent.tools.registry import ToolRegistry
 from app.models.agent import AgentMessage, AgentRun, AgentSession, AgentStep, AgentToolCall
 
@@ -12,6 +16,8 @@ class FakeSession:
     def __init__(self):
         self.objects: list = []
         self.sequence = 0
+        self.scalar_result = None
+        self.deleted: list = []
 
     def add(self, obj):
         if obj not in self.objects:
@@ -39,6 +45,12 @@ class FakeSession:
                 if identity == object_id:
                     return obj
         return None
+
+    def scalar(self, _statement):
+        return self.scalar_result
+
+    def delete(self, obj):
+        self.deleted.append(obj)
 
 
 class FakeLLM:
@@ -88,3 +100,27 @@ def test_formal_agent_routes_are_registered():
 
     paths = set(app.openapi()["paths"])
     assert {"/api/v1/agent/capabilities", "/api/v1/agent/runs", "/api/v1/agent/runs/{run_id}/resume", "/api/v1/agent/runs/{run_id}", "/api/v1/agent/sessions", "/api/v1/agent/sessions/{session_id}"} <= paths
+
+
+def test_agent_session_delete_is_hard_and_skips_idle_sessions():
+    session = FakeSession()
+    now = datetime.now(UTC)
+    agent_session = AgentSession(id=21, title="待删除", status="active", created_at=now, updated_at=now)
+    run = AgentRun(id=31, session_id=21, status="waiting_user", model="fake", prompt_version="v1", checkpoint={})
+    session.objects.extend([agent_session, run])
+    runtime = FakeRuntime(session, registry=ToolRegistry(), llm=FakeLLM())
+    result = runtime.delete_session(21)
+    assert result == {"deleted": True, "session_id": 21, "mode": "hard_delete"}
+    assert session.deleted == [agent_session]
+
+
+def test_agent_session_delete_rejects_a_live_run():
+    session = FakeSession()
+    now = datetime.now(UTC)
+    agent_session = AgentSession(id=22, title="运行中", status="active", created_at=now, updated_at=now)
+    session.objects.append(agent_session)
+    session.scalar_result = 88
+    runtime = FakeRuntime(session, registry=ToolRegistry(), llm=FakeLLM())
+    with pytest.raises(AgentToolError, match="正在运行 run #88"):
+        runtime.delete_session(22)
+    assert session.deleted == []
