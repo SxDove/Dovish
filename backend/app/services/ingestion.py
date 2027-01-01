@@ -118,6 +118,7 @@ class MarketIngestionService(IngestionService):
     def sync_dataset(
         self, dataset: str, start_date: date, end_date: date, *, refresh: bool = False,
         max_dates: int | None = None, on_progress: Callable[[str], None] | None = None, workers: int = 1,
+        commit_batch_dates: int = 1,
     ) -> IngestionOutcome:
         if dataset not in MARKET_DATASETS:
             raise ValueError(f"unsupported market dataset: {dataset}")
@@ -128,7 +129,8 @@ class MarketIngestionService(IngestionService):
         pending = [item for item in open_dates if item not in existing]
         if max_dates is not None:
             pending = pending[:max(0, max_dates)]
-        run_id = self._start_run(dataset, {"start_date": start_date.isoformat(), "end_date": end_date.isoformat(), "refresh": refresh, "pending_dates": len(pending), "workers": workers})
+        batch_dates = max(1, int(commit_batch_dates))
+        run_id = self._start_run(dataset, {"start_date": start_date.isoformat(), "end_date": end_date.isoformat(), "refresh": refresh, "pending_dates": len(pending), "workers": workers, "commit_batch_dates": batch_dates})
         fetched = written = chunks = 0
         try:
             def fetch_one(trade_date: date):
@@ -144,18 +146,34 @@ class MarketIngestionService(IngestionService):
                 # On an exception, shutdown in finally below cancels queued dates.
             try:
                 iterator = iter(results)
+                buffered_rows: list[dict] = []
+                buffered_dates: list[str] = []
+
+                def flush_batch() -> None:
+                    nonlocal fetched, written, chunks
+                    if not buffered_rows:
+                        return
+                    with self.session_factory.begin() as session:
+                        result: UpsertResult = getattr(SqlMarketWriter(session, chunk_size=2000), _MARKET_WRITE[dataset])(buffered_rows)
+                    fetched += len(buffered_rows)
+                    written += result.written
+                    chunks += result.chunks
+                    if on_progress:
+                        date_label = buffered_dates[0] if len(buffered_dates) == 1 else f"{buffered_dates[0]}..{buffered_dates[-1]}"
+                        on_progress(f"{dataset} {date_label}: dates={len(buffered_dates)} fetched={len(buffered_rows)} written={result.written}")
+                    buffered_rows.clear()
+                    buffered_dates.clear()
+
                 while True:
                     try:
                         trade_date, batch = next(iterator)
                     except StopIteration:
                         break
-                    with self.session_factory.begin() as session:
-                        result: UpsertResult = getattr(SqlMarketWriter(session, chunk_size=2000), _MARKET_WRITE[dataset])(batch.records)
-                    fetched += len(batch.records)
-                    written += result.written
-                    chunks += result.chunks
-                    if on_progress:
-                        on_progress(f"{dataset} {trade_date.isoformat()}: fetched={len(batch.records)} written={result.written}")
+                    buffered_rows.extend(batch.records)
+                    buffered_dates.append(trade_date.isoformat())
+                    if len(buffered_dates) >= batch_dates:
+                        flush_batch()
+                flush_batch()
             finally:
                 if workers > 1:
                     executor.shutdown(wait=True, cancel_futures=True)

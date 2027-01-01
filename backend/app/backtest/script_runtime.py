@@ -732,6 +732,7 @@ class StrategyRuntime:
         self._industry_cache: dict[date, dict[str, str]] = {}
         self._code_industry_cache: dict[date, dict[str, str]] = {}
         self._smallcap_cache: dict[tuple[Any, ...], pd.DataFrame] = {}
+        self._adjusted_return_cache: dict[tuple[date, int, date], dict[str, float]] = {}
         loader = getattr(self.industry, "list_memberships", None)
         self._industry_memberships = list(loader()) if callable(loader) else None
         self._memberships_by_code: dict[str, list[Any]] = {}
@@ -1033,6 +1034,83 @@ class StrategyRuntime:
             self._smallcap_cache[cache_key] = pd.DataFrame(snapshot["stocks"])
         return self._smallcap_cache[cache_key].copy()
 
+    def _adjusted_return_map(self, lookback_days: int, signal_day: date, base_day: date) -> dict[str, float]:
+        cache_key = (signal_day, int(lookback_days), base_day)
+        if cache_key in self._adjusted_return_cache:
+            return self._adjusted_return_cache[cache_key]
+        rows = self.market.get_adjusted_close_snapshots([signal_day, base_day])
+        current: dict[str, float] = {}
+        previous: dict[str, float] = {}
+        for code, day, value in rows:
+            if value is None or float(value) <= 0:
+                continue
+            if day == signal_day:
+                current[code] = float(value)
+            elif day == base_day:
+                previous[code] = float(value)
+        returns = {
+            code: current[code] / previous[code] - 1.0
+            for code in current.keys() & previous.keys()
+            if previous[code] > 0
+        }
+        self._adjusted_return_cache[cache_key] = returns
+        return returns
+
+    def _return_window(self, lookback_days: int) -> tuple[date, date] | None:
+        if self.current_day is None:
+            raise StrategyExecutionError("行业收益 API 只能在策略运行期间调用")
+        days = int(lookback_days)
+        if days <= 0:
+            raise StrategyExecutionError("lookback_days 必须为正整数")
+        signal_day = self._visible_end()
+        if signal_day is None:
+            return None
+        signal_index = self.portal.date_index.get(signal_day)
+        if signal_index is None or signal_index - days < 0:
+            return None
+        return signal_day, self.all_dates[signal_index - days]
+
+    def _get_industry_returns(self, lookback_days: int = 60) -> pd.DataFrame:
+        """Point-in-time equal-weight industry return ranking, ascending (largest decline first)."""
+        window = self._return_window(lookback_days)
+        if window is None:
+            return pd.DataFrame(columns=["industry_code", "industry_name", "return", "return_pct", "member_count"])
+        signal_day, base_day = window
+        returns = self._adjusted_return_map(int(lookback_days), signal_day, base_day)
+        mapping = self._industry_map(signal_day)
+        grouped: dict[str, list[float]] = {}
+        for code, value in returns.items():
+            industry_name = mapping.get(code)
+            if industry_name:
+                grouped.setdefault(industry_name, []).append(value)
+        rows = []
+        for name, values in grouped.items():
+            average = sum(values) / len(values)
+            rows.append({
+                "industry_code": self._classification_code_by_name.get(name, ""),
+                "industry_name": name, "return": average, "return_pct": round(average * 100.0, 4),
+                "member_count": len(values),
+            })
+        return pd.DataFrame(rows).sort_values(["return", "industry_name"]).reset_index(drop=True) if rows else pd.DataFrame(columns=["industry_code", "industry_name", "return", "return_pct", "member_count"])
+
+    def _get_industry_stock_returns(self, industry: str, lookback_days: int = 120) -> pd.DataFrame:
+        """Point-in-time stock total returns inside one Shenwan L1 industry."""
+        window = self._return_window(lookback_days)
+        columns = ["ts_code", "name", "industry_name", "return", "return_pct"]
+        if window is None:
+            return pd.DataFrame(columns=columns)
+        signal_day, base_day = window
+        mapping = self._industry_map(signal_day)
+        target_name = self._classification_by_code.get(industry, industry)
+        returns = self._adjusted_return_map(int(lookback_days), signal_day, base_day)
+        rows = []
+        for code, value in returns.items():
+            if mapping.get(code) != target_name:
+                continue
+            item = self._instruments.get(code)
+            rows.append({"ts_code": code, "name": item.name if item else code, "industry_name": target_name, "return": value, "return_pct": round(value * 100.0, 4)})
+        return pd.DataFrame(rows).sort_values(["return", "ts_code"]).reset_index(drop=True) if rows else pd.DataFrame(columns=columns)
+
     def _get_industry_name(self, security: str) -> str:
         day = self.current_day or self.request.start_date
         return self._industry_name_for(day, security)
@@ -1319,6 +1397,8 @@ class StrategyRuntime:
             "get_trade_days": self._get_trade_days, "get_all_trade_days": self._get_all_trade_days,
             "get_current_data": self._get_current_data, "record": self._record,
             "get_smallcap_candidates": self._get_smallcap_candidates,
+            "get_industry_returns": self._get_industry_returns,
+            "get_industry_stock_returns": self._get_industry_stock_returns,
             "order": self._order, "order_value": self._order_value_api,
             "order_target": self._order_target, "order_target_value": self._order_target_value,
             "order_target_percent": self._order_target_percent,

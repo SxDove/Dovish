@@ -100,6 +100,7 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=1, help="parallel provider fetches for financial datasets (default 1; try 4-8)")
     parser.add_argument("--market-workers", type=int, default=1, help="sync market datasets concurrently (1-3; shares one rate limiter)")
     parser.add_argument("--market-date-workers", type=int, default=1, help="concurrent trade-date fetches inside each market dataset")
+    parser.add_argument("--market-batch-dates", type=int, default=1, help="commit market writes in batches of N trade dates; each batch is one resume checkpoint")
     parser.add_argument("--summary-only", action="store_true", help="print database counts without calling Tushare")
     args = parser.parse_args()
 
@@ -143,7 +144,7 @@ def main() -> int:
     market_service = MarketIngestionService()
     market_requested = [item for item in requested if item in MARKET_DATASETS]
     def sync_market_dataset(dataset: str):
-        return market_service.sync_dataset(dataset, market_start, args.end, refresh=args.refresh, max_dates=args.max_market_dates, on_progress=printer(dataset, 10), workers=max(1, args.market_date_workers))
+        return market_service.sync_dataset(dataset, market_start, args.end, refresh=args.refresh, max_dates=args.max_market_dates, on_progress=printer(dataset, 10), workers=max(1, args.market_date_workers), commit_batch_dates=max(1, args.market_batch_dates))
     if market_requested and args.market_workers > 1 and len(market_requested) > 1:
         with ThreadPoolExecutor(max_workers=min(args.market_workers, len(market_requested)), thread_name_prefix="dovish-market") as pool:
             futures = [pool.submit(sync_market_dataset, dataset) for dataset in market_requested]

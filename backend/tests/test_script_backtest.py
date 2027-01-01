@@ -48,6 +48,10 @@ class FakeMarket:
     def get_index_daily(self, _code: str, start: date, end: date):
         return [SimpleNamespace(trade_date=day, close_points=value) for day, value in self.benchmark.items() if start <= day <= end]
 
+    def get_adjusted_close_snapshots(self, trade_dates: list[date]) -> list[tuple]:
+        wanted = set(trade_dates)
+        return [(row[0], row[1], float(row[5]) * float(row[9])) for row in self.rows if row[1] in wanted]
+
 
 class FakeMetadata:
     def __init__(self, instruments: list[SimpleNamespace]):
@@ -329,3 +333,32 @@ def test_smallcap_candidate_api_uses_previous_day_cloud_snapshot_without_momentu
     assert captured["include_factors"] is False
     assert frame.iloc[0]["total_mv"] == 42.0 and frame.iloc[0]["cut_profit"] == 0.15
     assert not {"f1_momentum", "f2_slope_diff", "score1", "score2"} & set(frame.columns)
+
+
+def test_industry_return_apis_rank_equal_weight_decline_and_internal_stock_drop(monkeypatch):
+    d0, d2, d3 = date(2026, 1, 2), date(2026, 1, 6), date(2026, 1, 7)
+    rows = [
+        bar_row("600000.SH", d0, previous=10, open_price=10, high=10, low=10, close=10),
+        bar_row("600000.SH", D1, previous=10, open_price=10, high=10, low=10, close=10),
+        bar_row("600000.SH", d2, previous=10, open_price=10, high=10, low=10, close=10),
+        bar_row("600000.SH", d3, previous=10, open_price=8, high=8, low=8, close=8),
+        bar_row("000001.SZ", D1, previous=10, open_price=10, high=10, low=10, close=10),
+        bar_row("000001.SZ", d3, previous=10, open_price=9, high=9, low=9, close=9),
+        bar_row("600010.SH", D1, previous=10, open_price=10, high=10, low=10, close=10),
+        bar_row("600010.SH", d3, previous=10, open_price=7, high=7, low=7, close=7),
+        bar_row("000002.SZ", D1, previous=10, open_price=10, high=10, low=10, close=10),
+        bar_row("000002.SZ", d3, previous=10, open_price=8, high=8, low=8, close=8),
+    ]
+    runtime = build_runtime(monkeypatch, rows, start=D1, end=d3)
+    runtime.current_day = d3
+    runtime.phase = "close"
+    runtime._industry_map = lambda _day: {"600000.SH": "银行", "000001.SZ": "银行", "600010.SH": "煤炭", "000002.SZ": "煤炭"}
+    runtime._classification_by_code = {"801780.SI": "银行", "801930.SI": "煤炭"}
+    runtime._classification_code_by_name = {"银行": "801780.SI", "煤炭": "801930.SI"}
+    industries = runtime._get_industry_returns(2)
+    assert industries.iloc[0]["industry_name"] == "煤炭"
+    assert industries.iloc[0]["return_pct"] == pytest.approx(-25.0)
+    assert industries.iloc[1]["return_pct"] == pytest.approx(-15.0)
+    stocks = runtime._get_industry_stock_returns("801930.SI", 2)
+    assert stocks["ts_code"].tolist() == ["600010.SH", "000002.SZ"]
+    assert stocks["return_pct"].tolist() == pytest.approx([-30.0, -20.0])
