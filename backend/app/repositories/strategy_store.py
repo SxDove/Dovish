@@ -105,6 +105,10 @@ class StrategyRepository:
     def get_run(self, run_id: int) -> BacktestRun | None:
         return self.session.get(BacktestRun, run_id)
 
+    def list_running_runs(self) -> list[BacktestRun]:
+        stmt = select(BacktestRun).where(BacktestRun.status == "running")
+        return list(self.session.scalars(stmt))
+
     def list_runs(self, strategy_id: int | None = None, status: str | None = None, limit: int = 50, offset: int = 0) -> list[BacktestRun]:
         stmt = (
             select(BacktestRun)

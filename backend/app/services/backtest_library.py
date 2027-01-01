@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from hashlib import sha256
+from threading import Lock
 import time
 from typing import Any, Callable
 
@@ -17,6 +18,21 @@ from app.repositories.strategy_store import StrategyRepository
 
 ENGINE_VERSION = "dovish_script_v3"
 STRATEGY_SDK_VERSION = "dovish-script-api-v2"
+PROGRESS_FLUSH_INTERVAL_SECONDS = 2.0
+INTERRUPTED_MESSAGE = "服务进程重启，回测任务已中断；该任务不支持跨进程续跑，请重新运行这个不可变策略版本。"
+
+_ACTIVE_RUNS: set[int] = set()
+_ACTIVE_RUNS_LOCK = Lock()
+
+
+def _activate_run(run_id: int) -> None:
+    with _ACTIVE_RUNS_LOCK:
+        _ACTIVE_RUNS.add(run_id)
+
+
+def _deactivate_run(run_id: int) -> None:
+    with _ACTIVE_RUNS_LOCK:
+        _ACTIVE_RUNS.discard(run_id)
 
 
 class StrategyLibraryError(RuntimeError):
@@ -254,8 +270,13 @@ class BacktestLibraryService:
             start_date=request.start_date, end_date=request.end_date,
             initial_capital=request.initial_capital, request_params=request_params, now=started,
         )
+        _activate_run(run.id)
         # Commit the running row first: even a strategy syntax/runtime failure remains auditable.
-        self.session.commit()
+        try:
+            self.session.commit()
+        except Exception:
+            _deactivate_run(run.id)
+            raise
 
         last_progress_flush = 0.0
 
@@ -266,10 +287,9 @@ class BacktestLibraryService:
             run.current_date = current_day
             run.progress_message = f"正在回测 {current_day.isoformat()}"
             now = time.monotonic()
-            # Day callbacks are cheap, but committing every simulated day over
-            # the cloud tunnel delays a one-year run by a minute. Flush at most
-            # roughly once per second while always flushing the first/final day.
-            if processed == 1 or processed == total or now - last_progress_flush >= 0.75:
+            # Each commit crosses the cloud tunnel. Two seconds keeps the UI
+            # responsive while avoiding a database round trip on nearly every day.
+            if processed == 1 or processed == total or now - last_progress_flush >= PROGRESS_FLUSH_INTERVAL_SECONDS:
                 last_progress_flush = now
                 self.session.commit()
 
@@ -287,7 +307,10 @@ class BacktestLibraryService:
             run.progress_message = "回测执行失败"
             run.finished_at = finished
             run.duration_ms = max(0, int((finished - started).total_seconds() * 1000))
-            self.session.commit()
+            try:
+                self.session.commit()
+            finally:
+                _deactivate_run(run.id)
             raise BacktestExecutionError(run.id, str(exc)) from exc
         except Exception as exc:
             finished = self._now()
@@ -296,7 +319,10 @@ class BacktestLibraryService:
             run.progress_message = "回测执行失败"
             run.finished_at = finished
             run.duration_ms = max(0, int((finished - started).total_seconds() * 1000))
-            self.session.commit()
+            try:
+                self.session.commit()
+            finally:
+                _deactivate_run(run.id)
             raise BacktestInternalError(run.id, f"{type(exc).__name__}: {exc}") from exc
 
         finished = self._now()
@@ -326,18 +352,44 @@ class BacktestLibraryService:
         run.finished_at = finished
         run.duration_ms = duration_ms
         strategy.updated_at = finished
-        self.session.commit()
+        try:
+            self.session.commit()
+        finally:
+            _deactivate_run(run.id)
         return payload
+
+    def recover_interrupted_runs(self) -> list[int]:
+        """Mark rows owned by a dead server process as failed instead of zombie runs."""
+        with _ACTIVE_RUNS_LOCK:
+            active = set(_ACTIVE_RUNS)
+        recovered: list[int] = []
+        finished = self._now()
+        for run in self.repo.list_running_runs():
+            if run.id in active:
+                continue
+            run.status = "failed"
+            run.error_message = INTERRUPTED_MESSAGE
+            run.progress_message = "服务重启，回测已中断"
+            run.finished_at = finished
+            if run.created_at is not None:
+                created = run.created_at if run.created_at.tzinfo is not None else run.created_at.replace(tzinfo=UTC)
+                run.duration_ms = max(0, int((finished - created).total_seconds() * 1000))
+            recovered.append(run.id)
+        if recovered:
+            self.session.commit()
+        return recovered
 
     def list_runs(
         self, strategy_id: int | None = None, status: str | None = None, limit: int = 50, offset: int = 0,
     ) -> dict[str, Any]:
+        self.recover_interrupted_runs()
         if strategy_id is not None:
             self._get_strategy_or_raise(strategy_id)
         runs = [self._run_summary(item) for item in self.repo.list_runs(strategy_id=strategy_id, status=status, limit=limit, offset=offset)]
         return {"count": len(runs), "items": runs}
 
     def get_run(self, run_id: int) -> dict[str, Any]:
+        self.recover_interrupted_runs()
         run = self.repo.get_run(run_id)
         if run is None:
             raise BacktestRunNotFound(f"回测记录不存在: {run_id}")

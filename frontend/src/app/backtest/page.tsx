@@ -125,6 +125,8 @@ export default function BacktestPage() {
     [strategies, selectedId, detail],
   );
   const runningRun = useMemo(() => runs.find((item) => item.status === "running") || null, [runs]);
+  const backtestBusy = runningBacktest || Boolean(runningRun);
+  const reattachedRunId = runningRun?.run_id ?? null;
 
   const refreshStrategyList = async (preferredId?: number) => {
     const data = await apiRequest<ListResponse<StrategySummary>>("/api/v1/strategies");
@@ -202,6 +204,19 @@ export default function BacktestPage() {
   useEffect(() => {
     void bootstrap();
   }, []);
+
+  useEffect(() => {
+    // A page refresh drops the original POST promise, but the synchronous server
+    // task can still be alive. Reattach polling until that run reaches a terminal state.
+    if (!detail?.id || reattachedRunId == null || runningBacktest) return;
+    let polling = false;
+    const timer = window.setInterval(() => {
+      if (polling) return;
+      polling = true;
+      void refreshRuns(detail.id).catch(() => undefined).finally(() => { polling = false; });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [detail?.id, reattachedRunId, runningBacktest]);
 
   const createStrategy = async () => {
     if (!newName.trim()) {
@@ -438,7 +453,7 @@ export default function BacktestPage() {
             {strategies.map((item) => {
               const active = item.id === selectedId;
               return (
-                <button key={item.id} type="button" onClick={() => { void loadStrategy(item.id); }} disabled={loadingDetail || runningBacktest}
+                <button key={item.id} type="button" onClick={() => { void loadStrategy(item.id); }} disabled={loadingDetail || backtestBusy}
                   className={"w-full rounded-xl border p-3 text-left transition " + (active ? "border-amber-400 bg-amber-50/80 shadow-sm" : "border-transparent bg-stone-50/70 hover:border-border hover:bg-white") + (item.status === "archived" ? " opacity-65" : "")}>
                   <div className="flex items-start justify-between gap-2"><span className="truncate text-xs font-bold text-foreground">{item.name}</span><span className={"shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold " + (item.status === "archived" ? "bg-stone-200 text-stone-600" : "bg-emerald-100 text-emerald-700")}>{item.status === "archived" ? "已归档" : "可用"}</span></div>
                   {item.description && <p className="mt-1 line-clamp-2 text-[10px] leading-4 text-accent-light">{item.description}</p>}
@@ -465,13 +480,13 @@ export default function BacktestPage() {
                   <div><div className="flex items-center gap-2"><h2 className="text-lg font-bold">{detail.name}</h2><span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800">V{selectedVersion?.version_no ?? detail.latest_version?.version_no}</span>{dirty && <span className="rounded bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">未保存修改</span>}{archived && <span className="rounded bg-stone-200 px-2 py-0.5 text-[10px] font-bold text-stone-600">已归档</span>}</div><p className="mt-1 max-w-2xl text-xs leading-5 text-accent-light">{detail.description || "暂无策略说明"}</p></div>
                   <div className="text-right text-[10px] leading-5 text-accent-light"><div>{detail.version_count} 个不可变版本 · {detail.backtest_count} 条回测档案</div><div className="font-mono">{selectedVersion ? selectedVersion.code_sha256.slice(0, 16) : "—"}…</div></div>
                 </div>
-                <div className="mt-3 flex flex-wrap items-center gap-1.5">{detail.tags.map((tag) => <span key={tag} className="rounded-full border border-border bg-stone-50 px-2 py-0.5 text-[10px] text-accent-light">{tag}</span>)}<span className="ml-auto text-[10px] text-accent-light">当前编辑基线：{selectedVersion ? "V" + selectedVersion.version_no + " · " + selectedVersion.change_note : "无版本"}</span><button type="button" onClick={openEditMetadata} disabled={runningBacktest} className="rounded-lg border border-border px-2.5 py-1 text-[10px] text-accent-light hover:bg-surface-hover disabled:opacity-40">编辑信息</button></div>
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">{detail.tags.map((tag) => <span key={tag} className="rounded-full border border-border bg-stone-50 px-2 py-0.5 text-[10px] text-accent-light">{tag}</span>)}<span className="ml-auto text-[10px] text-accent-light">当前编辑基线：{selectedVersion ? "V" + selectedVersion.version_no + " · " + selectedVersion.change_note : "无版本"}</span><button type="button" onClick={openEditMetadata} disabled={backtestBusy} className="rounded-lg border border-border px-2.5 py-1 text-[10px] text-accent-light hover:bg-surface-hover disabled:opacity-40">编辑信息</button></div>
               </section>
 
               <section className="rounded-2xl border border-border bg-white/90 p-5 shadow-sm">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-bold">策略代码与回测参数</h2><p className="mt-1 text-xs text-accent-light">编辑器内容只是工作副本；只有保存为版本后才会进入回测与历史记录。</p></div>{dirty && <button type="button" onClick={() => { setCode(selectedVersion?.code || ""); setChangeNote(""); }} className="rounded-lg border border-border px-3 py-1.5 text-[11px] text-accent-light hover:bg-surface-hover">还原当前版本代码</button>}</div>
                 <div className="grid gap-4 xl:grid-cols-[1.45fr_0.55fr]">
-                  <div><div className="mb-2 flex items-center justify-between text-xs"><span className="font-semibold">Python 策略代码</span><span className="font-mono text-[10px] text-accent-light">Dovish Strategy API · 日频</span></div><textarea value={code} onChange={(event) => setCode(event.target.value)} disabled={runningBacktest || archived} spellCheck={false} className="h-[410px] w-full resize-y rounded-xl border border-stone-700 bg-[#1c1917] p-4 font-mono text-[12px] leading-5 text-stone-100 outline-none ring-amber-500/30 focus:ring-2 disabled:opacity-60" /></div>
+                  <div><div className="mb-2 flex items-center justify-between text-xs"><span className="font-semibold">Python 策略代码</span><span className="font-mono text-[10px] text-accent-light">Dovish Strategy API · 日频</span></div><textarea value={code} onChange={(event) => setCode(event.target.value)} disabled={backtestBusy || archived} spellCheck={false} className="h-[410px] w-full resize-y rounded-xl border border-stone-700 bg-[#1c1917] p-4 font-mono text-[12px] leading-5 text-stone-100 outline-none ring-amber-500/30 focus:ring-2 disabled:opacity-60" /></div>
                   <div className="rounded-xl border border-border bg-stone-50 p-4 text-xs leading-5 text-accent-light">
                     <h3 className="font-bold text-foreground">可用策略 API</h3>
                     <div className="mt-3 space-y-2">
@@ -501,11 +516,11 @@ export default function BacktestPage() {
                   <label className="block text-xs text-accent-light">无风险利率<input type="number" step="0.001" value={form.risk_free_rate} onChange={(event) => updateNumber("risk_free_rate", event.target.value)} className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2.5 font-mono text-sm outline-none" /></label>
                 </div>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
-                  <button type="button" onClick={() => { void runBacktest(); }} disabled={runningBacktest || dirty || archived || !selectedVersion} className="rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-40">{runningBacktest ? "⏳ 回测并保存中…" : dirty ? "请先保存新版本" : "▶ 运行 V" + (selectedVersion?.version_no ?? "?") + " 回测"}</button>
+                  <button type="button" onClick={() => { void runBacktest(); }} disabled={backtestBusy || dirty || archived || !selectedVersion} className="rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-40">{runningBacktest ? "⏳ 回测并保存中…" : runningRun ? "已重新接上运行中的回测" : dirty ? "请先保存新版本" : "▶ 运行 V" + (selectedVersion?.version_no ?? "?") + " 回测"}</button>
                   <span className="text-[11px] text-accent-light">基准：{form.benchmark_code} · 回测绑定 V{selectedVersion?.version_no ?? "?"}，不会读取编辑器里未保存的内容</span>
-                  <div className="ml-auto flex gap-2">{!archived && <button type="button" onClick={() => { void archiveStrategy(); }} className="rounded-lg border border-border px-3 py-1.5 text-[11px] text-accent-light hover:bg-surface-hover">归档</button>}<button type="button" onClick={() => { void deleteStrategy(); }} disabled={runningBacktest || savingVersion} className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-40">删除策略</button></div>
+                  <div className="ml-auto flex gap-2">{!archived && <button type="button" onClick={() => { void archiveStrategy(); }} className="rounded-lg border border-border px-3 py-1.5 text-[11px] text-accent-light hover:bg-surface-hover">归档</button>}<button type="button" onClick={() => { void deleteStrategy(); }} disabled={backtestBusy || savingVersion} className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-40">删除策略</button></div>
                 </div>
-                {runningBacktest && <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900"><div className="flex items-center justify-between gap-3"><b>{runningRun ? "回测记录 #" + runningRun.run_id + " · " + (runningRun.progress_message || "正在运行") : "正在创建回测任务并初始化策略…"}</b><span className="font-mono font-bold">{runningRun ? runningRun.progress_pct.toFixed(1) + "%" : "…"}</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-sky-100"><div className="h-full rounded-full bg-sky-500 transition-all duration-500" style={{ width: (runningRun?.progress_pct || 0) + "%" }} /></div><div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-sky-700"><span>当前模拟日期：{runningRun?.current_date || (runningRun?.progress_message || "等待引擎启动")}</span><span>{runningRun?.total_days ? runningRun.processed_days + " / " + runningRun.total_days + " 个交易日" : "正在读取交易日历"}</span></div></div>}
+                {backtestBusy && <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900"><div className="flex items-center justify-between gap-3"><b>{runningRun ? "回测记录 #" + runningRun.run_id + " · " + (runningRun.progress_message || "正在运行") : "正在创建回测任务并初始化策略…"}</b><span className="font-mono font-bold">{runningRun ? runningRun.progress_pct.toFixed(1) + "%" : "…"}</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-sky-100"><div className="h-full rounded-full bg-sky-500 transition-all duration-500" style={{ width: (runningRun?.progress_pct || 0) + "%" }} /></div><div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-sky-700"><span>当前模拟日期：{runningRun?.current_date || (runningRun?.progress_message || "等待引擎启动")}</span><span>{runningRun?.total_days ? runningRun.processed_days + " / " + runningRun.total_days + " 个交易日" : "正在读取交易日历"}</span></div></div>}
               </section>
 
               <div className="grid gap-4 lg:grid-cols-2">

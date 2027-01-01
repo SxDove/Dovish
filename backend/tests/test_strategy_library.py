@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -15,6 +15,7 @@ from app.services.backtest_library import (
     BacktestLibraryService,
     BacktestRunNotFound,
     DuplicateStrategyVersion,
+    INTERRUPTED_MESSAGE,
     StrategyNotFound,
 )
 
@@ -88,6 +89,9 @@ class FakeRepository:
 
     def get_run(self, run_id):
         return self.runs.get(run_id)
+
+    def list_running_runs(self):
+        return [item for item in self.runs.values() if item.status == "running"]
 
     def list_runs(self, strategy_id=None, status=None, limit=50, offset=0):
         items = sorted(self.runs.values(), key=lambda item: (item.created_at, item.id), reverse=True)
@@ -247,6 +251,45 @@ def test_hard_delete_removes_strategy_versions_and_run_audit():
     assert repo.strategies == {} and repo.versions == {} and repo.runs == {}
     with pytest.raises(StrategyNotFound):
         service.create_version(1, StrategyVersionCreateRequest(code=code + "\n# v3"))
+
+
+def test_orphaned_running_backtest_is_marked_failed_after_process_restart():
+    repo = FakeRepository()
+    service = BacktestLibraryService(FakeSession(), repository=repo, runtime_factory=lambda *_: SuccessRuntime())
+    code = "def initialize(context):\n    run_daily(tick)\ndef tick(context):\n    pass\n"
+    service.create_strategy(request(code))
+    orphan = repo.add_run(
+        strategy_id=1, strategy_version_id=1, engine_version="dovish_script_v3",
+        start_date=date(2024, 2, 1), end_date=date(2026, 12, 30), initial_capital=1_000_000,
+        request_params={}, now=datetime.now(UTC),
+    )
+    orphan.total_days = 704
+    orphan.processed_days = 209
+    orphan.progress_message = "正在回测 2024-12-16"
+    assert service.recover_interrupted_runs() == [orphan.id]
+    assert orphan.status == "failed" and orphan.result_payload is None
+    assert orphan.error_message == INTERRUPTED_MESSAGE
+    assert orphan.progress_message == "服务重启，回测已中断"
+    assert orphan.finished_at is not None and orphan.duration_ms is not None
+    reopened = service.get_run(orphan.id)
+    assert reopened["status"] == "failed" and "服务进程重启" in reopened["error"]
+
+
+def test_live_backtest_is_not_recovered_as_orphan_while_its_worker_is_active():
+    repo = FakeRepository()
+    holder = {}
+
+    class InspectingRuntime:
+        def run(self):
+            holder["during"] = service.list_runs(strategy_id=1)["items"][0]
+            return SuccessRuntime().run()
+
+    service = BacktestLibraryService(FakeSession(), repository=repo, runtime_factory=lambda *_: InspectingRuntime())
+    code = "def initialize(context):\n    run_daily(tick)\ndef tick(context):\n    pass\n"
+    service.create_strategy(request(code))
+    payload = service.run_backtest(1, SavedBacktestRequest(strategy_version_id=1, start_date=date(2026, 1, 5), end_date=date(2026, 1, 6)))
+    assert holder["during"]["status"] == "running"
+    assert repo.get_run(payload["run_id"]).status == "success"
 
 
 def test_strategy_library_http_routes_are_registered():
