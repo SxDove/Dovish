@@ -29,7 +29,10 @@ class SmallcapScreeningService:
         self.market = SqlMarketRepository(session)
         self.financial = SqlFinancialRepository(session)
 
-    def screen(self, trade_date: date | None = None, **overrides) -> dict:
+    def screen(
+        self, trade_date: date | None = None, *, include_factors: bool = True,
+        instruments: dict[str, object] | None = None, **overrides,
+    ) -> dict:
         started = clock.perf_counter()
         params = {**DEFAULTS, **{key: value for key, value in overrides.items() if value is not None}}
         chosen_date = trade_date or self.market.get_latest_trade_date("daily_basic")
@@ -55,7 +58,8 @@ class SmallcapScreeningService:
                 selected.append((item, market_cap_yi, price))
         meta["after_mv_price"] = len(selected)
         selected = [entry for entry in selected if not entry[0].ts_code.startswith(("300", "301", "688", "8", "92"))]
-        instruments = {item.ts_code: item for item in self.metadata.list_instruments(asset_type="stock", list_status="L")}
+        if instruments is None:
+            instruments = {item.ts_code: item for item in self.metadata.list_instruments(asset_type="stock", list_status="L")}
         filtered = []
         cutoff = chosen_date - timedelta(days=int(params["min_list_days"])) if params["min_list_days"] else None
         for item, market_cap_yi, price in selected:
@@ -100,7 +104,7 @@ class SmallcapScreeningService:
                 "report_period": statement.end_date.isoformat(),
             })
         rows.sort(key=lambda row: row["total_mv"])
-        if rows:
+        if rows and include_factors:
             calendar_start = chosen_date - timedelta(days=70)
             trade_days = [item.cal_date for item in self.metadata.get_trade_days(calendar_start, chosen_date, "SSE", True)][-26:]
             prices = self.market.get_daily_prices_for_codes([row["ts_code"] for row in rows], trade_days[0] if trade_days else calendar_start, chosen_date, as_of)
@@ -116,8 +120,10 @@ class SmallcapScreeningService:
             for row in rows:
                 if row["ts_code"] in latest_change:
                     row["change_pct"] = latest_change[row["ts_code"]]
-        meta["score_calc"] = sum(1 for row in rows if row.get("score") is not None)
-        meta["gain_dropped"] = sum(1 for row in rows if row.get("score") is None)
+        meta["score_calc"] = sum(1 for row in rows if row.get("score") is not None) if include_factors else 0
+        meta["gain_dropped"] = sum(1 for row in rows if row.get("score") is None) if include_factors else 0
+        if not include_factors:
+            meta["factors_skipped"] = True
         meta["matched"] = len(rows)
         meta["elapsed"] = round(clock.perf_counter() - started, 3)
         meta["cached_at"] = datetime.now(_CN_TZ).isoformat(timespec="seconds")

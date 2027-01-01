@@ -301,3 +301,31 @@ def after_trading_end(context):
         ("handle", "09:30", 10.0),
         ("after", "15:10"),
     ]
+
+
+def test_smallcap_candidate_api_uses_previous_day_cloud_snapshot_without_momentum(monkeypatch):
+    d0 = date(2026, 1, 2)
+    rows = [
+        bar_row("600000.SH", d0, previous=10, open_price=10, high=10, low=10, close=10),
+        bar_row("600000.SH", D1, previous=10, open_price=10, high=10, low=10, close=10),
+    ]
+    captured: dict = {}
+
+    class FakeSmallcapService:
+        def __init__(self, _session):
+            pass
+
+        def screen(self, **kwargs):
+            captured.update(kwargs)
+            return {"stocks": [{"ts_code": "600000.SH", "total_mv": 42.0, "price": 8.5, "revenue": 3.0, "n_income": 0.2, "cut_profit": 0.15}]}
+
+    monkeypatch.setattr(module, "SmallcapScreeningService", FakeSmallcapService)
+    runtime = build_runtime(monkeypatch, rows)
+    runtime.current_day = D1
+    runtime.current_dt = datetime.combine(D1, dt_time(9, 30))
+    runtime.phase = "open"
+    frame = runtime._get_smallcap_candidates()
+    assert captured["trade_date"] == d0  # 09:30 sees only the previous completed session
+    assert captured["include_factors"] is False
+    assert frame.iloc[0]["total_mv"] == 42.0 and frame.iloc[0]["cut_profit"] == 0.15
+    assert not {"f1_momentum", "f2_slope_diff", "score1", "score2"} & set(frame.columns)

@@ -34,6 +34,7 @@ from app.data_sources.tushare.client import _normalize_tscode
 from app.repositories.industry_reader import SqlIndustryRepository
 from app.repositories.market_reader import SqlMarketRepository
 from app.repositories.metadata_reader import SqlMetadataRepository
+from app.services.screening.smallcap import SmallcapScreeningService
 
 
 class StrategyExecutionError(ValueError):
@@ -687,6 +688,7 @@ class StrategyRuntime:
     HOOK_AFTER_TRADING = dt_time(15, 10)
 
     def __init__(self, session: Session, request: ScriptBacktestRequest):
+        self.session = session
         self.request = request
         self.market = SqlMarketRepository(session)
         self.metadata = SqlMetadataRepository(session)
@@ -725,6 +727,7 @@ class StrategyRuntime:
         self._instruments = {item.ts_code: item for item in self.metadata.list_instruments(asset_type="stock")}
         self._industry_cache: dict[date, dict[str, str]] = {}
         self._code_industry_cache: dict[date, dict[str, str]] = {}
+        self._smallcap_cache: dict[tuple[Any, ...], pd.DataFrame] = {}
         loader = getattr(self.industry, "list_memberships", None)
         self._industry_memberships = list(loader()) if callable(loader) else None
         self._memberships_by_code: dict[str, list[Any]] = {}
@@ -996,6 +999,35 @@ class StrategyRuntime:
     def _record(self, **kwargs: Any) -> None:
         when = self.current_dt or datetime.combine(self.request.start_date, dt_time(9, 0))
         self.records.append({"date": when.isoformat(), **kwargs})
+
+    def _get_smallcap_candidates(
+        self, trade_date: Any = None, *, mv_min: float = 10.0, mv_max: float = 100.0,
+        price_max: float = 10.0, revenue_min: float = 1.0, exclude_st: bool = True,
+        min_list_days: int = 365, max_fetch: int = 600,
+    ) -> pd.DataFrame:
+        """Return point-in-time small-cap filters without either momentum factor."""
+        if self.current_day is None:
+            raise StrategyExecutionError("get_smallcap_candidates 只能在策略运行期间调用")
+        visible = self._visible_end()
+        requested = self._as_date(trade_date)
+        signal_day = requested or visible
+        if signal_day is None or visible is None:
+            return pd.DataFrame()
+        if requested is not None and requested > visible:
+            raise StrategyExecutionError(f"禁止读取未来小市值快照: {requested.isoformat()} 晚于可见交易日 {visible.isoformat()}")
+        cache_key = (
+            signal_day, float(mv_min), float(mv_max), float(price_max), float(revenue_min),
+            bool(exclude_st), int(min_list_days), int(max_fetch),
+        )
+        if cache_key not in self._smallcap_cache:
+            snapshot = SmallcapScreeningService(self.session).screen(
+                trade_date=signal_day, include_factors=False, mv_min=float(mv_min), mv_max=float(mv_max),
+                price_max=float(price_max), revenue_min=float(revenue_min), exclude_st=bool(exclude_st),
+                min_list_days=int(min_list_days), max_fetch=int(max_fetch),
+                instruments={code: item for code, item in self._instruments.items() if getattr(item, "list_status", None) == "L"},
+            )
+            self._smallcap_cache[cache_key] = pd.DataFrame(snapshot["stocks"])
+        return self._smallcap_cache[cache_key].copy()
 
     def _get_industry_name(self, security: str) -> str:
         day = self.current_day or self.request.start_date
@@ -1282,6 +1314,7 @@ class StrategyRuntime:
             "get_all_securities": self._get_all_securities, "get_security_info": self._get_security_info,
             "get_trade_days": self._get_trade_days, "get_all_trade_days": self._get_all_trade_days,
             "get_current_data": self._get_current_data, "record": self._record,
+            "get_smallcap_candidates": self._get_smallcap_candidates,
             "order": self._order, "order_value": self._order_value_api,
             "order_target": self._order_target, "order_target_value": self._order_target_value,
             "order_target_percent": self._order_target_percent,
