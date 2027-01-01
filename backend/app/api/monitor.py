@@ -71,6 +71,7 @@ ROUTE_LABELS = {
     "POST /api/v1/strategies": "新建策略与 V1",
     "GET /api/v1/strategies/{strategy_id}": "策略详情与最新代码",
     "PATCH /api/v1/strategies/{strategy_id}": "更新策略元数据或归档",
+    "DELETE /api/v1/strategies/{strategy_id}": "彻底删除策略及版本回测历史",
     "GET /api/v1/strategies/{strategy_id}/versions": "策略版本历史",
     "POST /api/v1/strategies/{strategy_id}/versions": "保存不可变策略版本",
     "GET /api/v1/strategies/{strategy_id}/versions/{version_id}": "读取策略版本源码",

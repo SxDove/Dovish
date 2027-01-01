@@ -13,7 +13,9 @@ from app.services.backtest_library import (
     ArchivedStrategy,
     BacktestExecutionError,
     BacktestLibraryService,
+    BacktestRunNotFound,
     DuplicateStrategyVersion,
+    StrategyNotFound,
 )
 
 
@@ -45,6 +47,13 @@ class FakeRepository:
     def list_strategies(self, status=None):
         items = sorted(self.strategies.values(), key=lambda item: (item.updated_at, item.id), reverse=True)
         return [item for item in items if status is None or item.status == status]
+
+    def purge_strategy(self, strategy_id):
+        self.strategies.pop(strategy_id, None)
+        for key in [key for key, item in self.versions.items() if item.strategy_id == strategy_id]:
+            self.versions.pop(key)
+        for key in [key for key, item in self.runs.items() if item.strategy_id == strategy_id]:
+            self.runs.pop(key)
 
     def add_version(self, *, strategy_id, version_no, code, code_sha256, change_note, source, sdk_version, now):
         item = StrategyVersion(
@@ -182,6 +191,26 @@ def test_failed_strategy_execution_stays_in_history_with_error_reason():
     assert "bad signal" in run.error_message and run.finished_at is not None
     reopened = service.get_run(run.id)
     assert reopened["status"] == "failed" and "bad signal" in reopened["error"]
+
+
+def test_hard_delete_removes_strategy_versions_and_run_audit():
+    repo = FakeRepository()
+    service = BacktestLibraryService(FakeSession(), repository=repo, runtime_factory=lambda *_: SuccessRuntime())
+    code = "def initialize(context):\n    run_daily(tick)\ndef tick(context):\n    pass\n"
+    service.create_strategy(request(code))
+    service.create_version(1, StrategyVersionCreateRequest(code=code + "\n# v2", change_note="第二版"))
+    payload = service.run_backtest(1, SavedBacktestRequest(strategy_version_id=2, start_date=date(2026, 1, 5), end_date=date(2026, 1, 6)))
+    deleted = service.delete_strategy(1)
+    assert deleted["deleted"] is True and deleted["mode"] == "hard_delete"
+    assert deleted["deleted_versions"] == 2 and deleted["deleted_runs"] == 1
+    assert service.list_strategies()["count"] == 0
+    with pytest.raises(StrategyNotFound):
+        service.get_strategy(1)
+    with pytest.raises(BacktestRunNotFound):
+        service.get_run(payload["run_id"])
+    assert repo.strategies == {} and repo.versions == {} and repo.runs == {}
+    with pytest.raises(StrategyNotFound):
+        service.create_version(1, StrategyVersionCreateRequest(code=code + "\n# v3"))
 
 
 def test_strategy_library_http_routes_are_registered():

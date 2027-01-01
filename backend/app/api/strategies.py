@@ -64,6 +64,15 @@ def update_strategy(strategy_id: int, request: StrategyUpdateRequest, service: B
         raise _conflict(exc) from exc
 
 
+@router.delete("/{strategy_id}")
+def delete_strategy(strategy_id: int, service: BacktestLibraryService = Depends(_service)):
+    """Permanently delete a strategy, its versions and its backtest history."""
+    try:
+        return service.delete_strategy(strategy_id)
+    except StrategyNotFound as exc:
+        raise _not_found(exc) from exc
+
+
 @router.get("/{strategy_id}/versions")
 def list_versions(strategy_id: int, service: BacktestLibraryService = Depends(_service)):
     try:

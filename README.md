@@ -30,7 +30,7 @@ Dovish 是一个由 Next.js 前端和 FastAPI 后端组成的 A 股量化分析�
 - **结构化数据主链路已切到云端 PostgreSQL**：`backend/scripts/sync_data.py` 负责元数据、全 A 股日线/复权/每日指标、66 只 ETF/LOF 日线、全指等权与上证指数日线和三年财务数据的幂等同步。`/sectors` 已改读 `/api/v1/sectors/overview`，查询期不访问 Tushare。
 - **数据库中心**：`/database` 每 15 秒读取 `/api/v1/database/overview`；`POST /api/v1/database/sync` 在后台按步骤调用 `IngestionService`，通过 `/api/v1/database/sync` 返回实时进度，结果写入 `ingestion_run`。
 - **Agent 脚手架**：`backend/app/agent/` 已落地类型化工具契约、注册表与 3 个真实只读 PostgreSQL 工具；`GET /api/v1/agent/capabilities` 可查看能力清单。当前前端 `/api/agent` 仍是临时模型网关，正式运行时与证据审计按开发文档的 Agent 专项方案推进。
-- **聚宽式回测研究实验室**：`http://localhost:3000/backtest` 现在是带持久化的策略工作台，只保留自由 Python 策略代码模式。`strategy` 保存策略库元数据，`strategy_version` 以只增不改的不可变版本保存源码（PostgreSQL 触发器阻止更新/删除历史版本），`backtest_run` 绑定策略版本并保存参数、成功/失败状态、指标与完整结果快照。页面支持新建策略、选择版本、代码改动后保存 V2/V3、运行指定版本、查看版本历史与回测档案、点击历史记录恢复图表和交易，并继续导出 CSV。自研日频引擎保留 T+1、整手、成交量、佣金印花税、滑点、日频限价、推算涨跌停、复权与未来时点边界，以及 250 日聚宽口径指标。
+- **聚宽式回测研究实验室**：`http://localhost:3000/backtest` 现在是带持久化的策略工作台，只保留自由 Python 策略代码模式。`strategy` 保存策略库元数据，`strategy_version` 以只增不改的不可变版本保存源码（PostgreSQL 触发器阻止普通 UPDATE/DELETE），`backtest_run` 绑定策略版本并保存参数、成功/失败状态、指标与完整结果快照。页面支持完整的策略 CRUD：新建、读取、修改名称/说明/标签、保存 V2/V3、运行指定版本、查看全部历史；删除策略会在一个事务内永久清除策略、全部版本及全部回测历史。自研日频引擎保留 T+1、整手、成交量、佣金印花税、滑点、日频限价、推算涨跌停、复权与未来时点边界，以及 250 日聚宽口径指标。
 - **资金流与妙想选股已整体移除**：后端路由、数据源、前端页面、导航、监控探针、环境变量与本地 Cookie 均已删除；新闻链路保留，包括 `/news`、`/api/global-news` 与 `/api/news/search`。
 - **旧后端已清零**：`app/legacy` 的旧算法、兼容路由和 1,800 多个旧筛选缓存全部删除；CANSLIM 的日期、板块强度、个股查询也已迁入正式 `/api/v1/screen/canslim/*`。
 - 结构化事实全部采用云端 PostgreSQL；仅保留的新闻功能使用 `core/cache.py` 做小幅 TTL 缓存，不保存业务事实。

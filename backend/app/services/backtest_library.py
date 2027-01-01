@@ -179,6 +179,22 @@ class BacktestLibraryService:
         self.session.commit()
         return self.get_strategy(strategy.id)
 
+    def delete_strategy(self, strategy_id: int) -> dict[str, Any]:
+        """Permanently delete a strategy, all of its versions and all backtest runs."""
+        strategy = self._get_strategy_or_raise(strategy_id)
+        run_count = self.repo.count_runs(strategy_id)
+        version_count = self.repo.count_versions(strategy_id)
+        self.repo.purge_strategy(strategy_id)
+        self.session.commit()
+        return {
+            "strategy_id": strategy_id,
+            "deleted": True,
+            "mode": "hard_delete",
+            "deleted_versions": version_count,
+            "deleted_runs": run_count,
+            "message": "策略、全部不可变版本与回测历史已彻底删除",
+        }
+
     # ------------------------------------------------------------------ immutable versions
     def list_versions(self, strategy_id: int) -> dict[str, Any]:
         self._get_strategy_or_raise(strategy_id)
@@ -194,8 +210,8 @@ class BacktestLibraryService:
 
     def create_version(self, strategy_id: int, request: StrategyVersionCreateRequest) -> dict[str, Any]:
         strategy = self._get_strategy_or_raise(strategy_id)
-        if strategy.status == "archived":
-            raise ArchivedStrategy("已归档策略不能创建新版本")
+        if strategy.status != "active":
+            raise ArchivedStrategy("只有可用策略可以创建新版本")
         latest = self.repo.latest_version(strategy_id)
         code_hash = self._code_hash(request.code)
         if latest is not None and latest.code_sha256 == code_hash:
@@ -213,8 +229,8 @@ class BacktestLibraryService:
     # ------------------------------------------------------------------ run orchestration
     def run_backtest(self, strategy_id: int, request: SavedBacktestRequest) -> dict[str, Any]:
         strategy = self._get_strategy_or_raise(strategy_id)
-        if strategy.status == "archived":
-            raise ArchivedStrategy("已归档策略不能运行回测")
+        if strategy.status != "active":
+            raise ArchivedStrategy("只有可用策略可以运行回测")
         version = self.repo.get_version(request.strategy_version_id)
         if version is None or version.strategy_id != strategy_id:
             raise StrategyVersionNotFound(f"策略版本不存在或不属于该策略: {request.strategy_version_id}")

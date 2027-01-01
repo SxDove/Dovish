@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session, defer
 
 from app.models.backtest import BacktestRun, Strategy, StrategyVersion
@@ -35,6 +35,19 @@ class StrategyRepository:
         if status:
             stmt = stmt.where(Strategy.status == status)
         return list(self.session.scalars(stmt))
+
+    def purge_strategy(self, strategy_id: int) -> None:
+        """Hard-delete one strategy and all owned audit rows in this transaction.
+
+        The normal immutability trigger rejects UPDATE and DELETE on
+        strategy_version. A transaction-local setting only permits this
+        explicit parent purge after backtest runs and versions are removed in
+        dependency order. The setting disappears automatically at commit.
+        """
+        self.session.execute(text("SELECT set_config('dovish.allow_strategy_purge', 'on', true)"))
+        self.session.execute(delete(BacktestRun).where(BacktestRun.strategy_id == strategy_id))
+        self.session.execute(delete(StrategyVersion).where(StrategyVersion.strategy_id == strategy_id))
+        self.session.execute(delete(Strategy).where(Strategy.id == strategy_id))
 
     # ------------------------------------------------------------------ versions
     def add_version(

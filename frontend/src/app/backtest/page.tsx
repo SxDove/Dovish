@@ -110,6 +110,11 @@ export default function BacktestPage() {
   const [newTags, setNewTags] = useState("");
   const [newCode, setNewCode] = useState(DEFAULT_CODE);
   const [creating, setCreating] = useState(false);
+  const [showEdit, setShowEdit] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editTags, setEditTags] = useState("");
+  const [savingMeta, setSavingMeta] = useState(false);
 
   const dirty = Boolean(selectedVersion && code !== selectedVersion.code);
   const archived = detail?.status === "archived";
@@ -331,6 +336,65 @@ export default function BacktestPage() {
     }
   };
 
+  const openEditMetadata = () => {
+    if (!detail) return;
+    setEditName(detail.name);
+    setEditDescription(detail.description);
+    setEditTags(detail.tags.join(", "));
+    setError("");
+    setShowEdit(true);
+  };
+
+  const saveMetadata = async () => {
+    if (!detail || !editName.trim()) {
+      setError("策略名称不能为空");
+      return;
+    }
+    setSavingMeta(true);
+    setError("");
+    setNotice("");
+    try {
+      const updated = await apiRequest<StrategyDetail>("/api/v1/strategies/" + detail.id, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: editName.trim(),
+          description: editDescription.trim(),
+          tags: editTags.split(/[,，]/).map((item) => item.trim()).filter(Boolean),
+        }),
+      });
+      setDetail(updated);
+      setShowEdit(false);
+      await refreshStrategyList(detail.id);
+      setNotice("策略名称、说明与标签已更新");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "策略信息更新失败");
+    } finally {
+      setSavingMeta(false);
+    }
+  };
+
+  const deleteStrategy = async () => {
+    if (!detail) return;
+    if (!window.confirm("确定彻底删除策略「" + detail.name + "」吗？\n\n该策略的全部版本和回测历史会一并永久删除，操作不可恢复。")) return;
+    setError("");
+    setNotice("");
+    try {
+      const response = await apiRequest<{ deleted: boolean; deleted_versions: number; deleted_runs: number }>("/api/v1/strategies/" + detail.id, { method: "DELETE" });
+      const list = await apiRequest<ListResponse<StrategySummary>>("/api/v1/strategies");
+      setStrategies(list.items);
+      setSelectedId(null);
+      setDetail(null);
+      setVersions([]);
+      setRuns([]);
+      setSelectedVersion(null);
+      setResult(null);
+      if (list.items[0]) await loadStrategy(list.items[0].id);
+      setNotice("策略已彻底删除，同时删除 " + response.deleted_versions + " 个版本和 " + response.deleted_runs + " 条回测记录");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "策略删除失败");
+    }
+  };
+
   return (
     <div className="space-y-5 fade-in">
       <section className="rounded-3xl border border-white/10 bg-gradient-to-br from-[#261b12] via-[#3d2b1d] to-[#1f2937] p-6 text-white shadow-[0_24px_70px_rgba(38,27,18,0.22)] sm:p-7">
@@ -393,7 +457,7 @@ export default function BacktestPage() {
                   <div><div className="flex items-center gap-2"><h2 className="text-lg font-bold">{detail.name}</h2><span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800">V{selectedVersion?.version_no ?? detail.latest_version?.version_no}</span>{dirty && <span className="rounded bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">未保存修改</span>}{archived && <span className="rounded bg-stone-200 px-2 py-0.5 text-[10px] font-bold text-stone-600">已归档</span>}</div><p className="mt-1 max-w-2xl text-xs leading-5 text-accent-light">{detail.description || "暂无策略说明"}</p></div>
                   <div className="text-right text-[10px] leading-5 text-accent-light"><div>{detail.version_count} 个不可变版本 · {detail.backtest_count} 条回测档案</div><div className="font-mono">{selectedVersion ? selectedVersion.code_sha256.slice(0, 16) : "—"}…</div></div>
                 </div>
-                <div className="mt-3 flex flex-wrap items-center gap-1.5">{detail.tags.map((tag) => <span key={tag} className="rounded-full border border-border bg-stone-50 px-2 py-0.5 text-[10px] text-accent-light">{tag}</span>)}<span className="ml-auto text-[10px] text-accent-light">当前编辑基线：{selectedVersion ? "V" + selectedVersion.version_no + " · " + selectedVersion.change_note : "无版本"}</span></div>
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">{detail.tags.map((tag) => <span key={tag} className="rounded-full border border-border bg-stone-50 px-2 py-0.5 text-[10px] text-accent-light">{tag}</span>)}<span className="ml-auto text-[10px] text-accent-light">当前编辑基线：{selectedVersion ? "V" + selectedVersion.version_no + " · " + selectedVersion.change_note : "无版本"}</span><button type="button" onClick={openEditMetadata} disabled={runningBacktest} className="rounded-lg border border-border px-2.5 py-1 text-[10px] text-accent-light hover:bg-surface-hover disabled:opacity-40">编辑信息</button></div>
               </section>
 
               <section className="rounded-2xl border border-border bg-white/90 p-5 shadow-sm">
@@ -431,7 +495,7 @@ export default function BacktestPage() {
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <button type="button" onClick={() => { void runBacktest(); }} disabled={runningBacktest || dirty || archived || !selectedVersion} className="rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-40">{runningBacktest ? "⏳ 回测并保存中…" : dirty ? "请先保存新版本" : "▶ 运行 V" + (selectedVersion?.version_no ?? "?") + " 回测"}</button>
                   <span className="text-[11px] text-accent-light">基准：{form.benchmark_code} · 回测绑定 V{selectedVersion?.version_no ?? "?"}，不会读取编辑器里未保存的内容</span>
-                  {!archived && <button type="button" onClick={() => { void archiveStrategy(); }} className="ml-auto rounded-lg border border-border px-3 py-1.5 text-[11px] text-accent-light hover:bg-surface-hover">归档策略</button>}
+                  <div className="ml-auto flex gap-2">{!archived && <button type="button" onClick={() => { void archiveStrategy(); }} className="rounded-lg border border-border px-3 py-1.5 text-[11px] text-accent-light hover:bg-surface-hover">归档</button>}<button type="button" onClick={() => { void deleteStrategy(); }} disabled={runningBacktest || savingVersion} className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-40">删除策略</button></div>
                 </div>
                 {runningBacktest && <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-800">正在执行策略事件循环并写入 PostgreSQL；成功后会自动刷新右侧回测历史。</div>}
               </section>
@@ -470,6 +534,21 @@ export default function BacktestPage() {
           {result && <section className="space-y-3"><div className="flex items-end justify-between"><div><h2 className="text-base font-bold">当前查看的回测</h2><p className="mt-1 text-xs text-accent-light">这是历史快照，不会随代码或参数编辑而变化。</p></div></div><BacktestResultPanel result={result} /></section>}
         </main>
       </div>
+
+      {showEdit && detail && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-xl rounded-2xl border border-border bg-white p-5 shadow-2xl">
+            <div className="flex items-start justify-between"><div><h2 className="text-lg font-bold">编辑策略信息</h2><p className="mt-1 text-xs text-accent-light">这里只修改策略库元数据，不会改变任何不可变代码版本。</p></div><button type="button" onClick={() => setShowEdit(false)} disabled={savingMeta} className="rounded-lg px-2 py-1 text-lg text-accent-light hover:bg-stone-100">×</button></div>
+            {error && <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">❌ {error}</div>}
+            <div className="mt-4 space-y-3">
+              <label className="block text-xs text-accent-light">策略名称<input autoFocus value={editName} onChange={(event) => setEditName(event.target.value)} maxLength={120} className="mt-1.5 w-full rounded-xl border border-border px-3 py-2.5 text-sm text-foreground outline-none focus:border-amber-400" /></label>
+              <label className="block text-xs text-accent-light">标签（逗号分隔）<input value={editTags} onChange={(event) => setEditTags(event.target.value)} className="mt-1.5 w-full rounded-xl border border-border px-3 py-2.5 text-sm text-foreground outline-none focus:border-amber-400" /></label>
+              <label className="block text-xs text-accent-light">策略说明<textarea value={editDescription} onChange={(event) => setEditDescription(event.target.value)} rows={4} className="mt-1.5 w-full resize-y rounded-xl border border-border px-3 py-2.5 text-sm text-foreground outline-none focus:border-amber-400" /></label>
+            </div>
+            <div className="mt-4 flex justify-end gap-2"><button type="button" onClick={() => setShowEdit(false)} disabled={savingMeta} className="rounded-xl border border-border px-4 py-2 text-sm text-accent-light hover:bg-stone-50">取消</button><button type="button" onClick={() => { void saveMetadata(); }} disabled={savingMeta || !editName.trim()} className="rounded-xl bg-stone-900 px-5 py-2 text-sm font-bold text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-40">{savingMeta ? "保存中…" : "保存策略信息"}</button></div>
+          </div>
+        </div>
+      )}
 
       {showCreate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-4 backdrop-blur-sm">
