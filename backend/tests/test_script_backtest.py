@@ -194,13 +194,23 @@ def test_market_order_is_rejected_when_slippage_crosses_limit_up_and_limits_by_b
 
     snapshot_bar = runtime.portal.bar("600000.SH", D1)
     runtime._instruments["600000.SH"].name = "ST测试"
-    assert runtime._price_limits("600000.SH", snapshot_bar, D1)[:2] == (10.5, 9.5)
+    # Current ST names must not rewrite historical limits: main board stays 10%.
+    assert runtime._price_limits("600000.SH", snapshot_bar, D1)[:2] == (11.0, 9.0)
     runtime._instruments["300001.SZ"] = SimpleNamespace(name="创业板", list_date=date(2020, 1, 1))
     assert runtime._price_limits("300001.SZ", snapshot_bar, D1)[:2] == (12.0, 8.0)
     runtime._instruments["830001.BJ"] = SimpleNamespace(name="北交所", list_date=date(2020, 1, 1))
     assert runtime._price_limits("830001.BJ", snapshot_bar, D1)[:2] == (13.0, 7.0)
     runtime._instruments["600000.SH"] = SimpleNamespace(name="新股", list_date=D1)
     assert all(math.isnan(value) for value in runtime._price_limits("600000.SH", snapshot_bar, D1)[:2])
+
+    # Regression for ST联光 600363 on 2026-10-08: a historical -10% open was
+    # falsely rejected because today's instrument name says ST. Board-rule buy
+    # must remain fillable even when the open is below an inferred 5% band.
+    down_rows = [bar_row("600363.SH", D1, previous=12.2, open_price=10.98, high=10.98, low=10.98, close=10.98)]
+    st_runtime = build_runtime(monkeypatch, down_rows, name="ST联光")
+    at_open(st_runtime, D1)
+    filled = st_runtime._order("600363.SH", 1000)
+    assert filled is not None and filled.filled == 1000 and filled.price == 10.98
 
 
 def test_metrics_include_initial_capital_as_day_zero_and_use_joinquant_250_day_year():

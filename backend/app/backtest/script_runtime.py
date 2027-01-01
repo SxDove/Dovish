@@ -1070,7 +1070,11 @@ class StrategyRuntime:
             return None
         return signal_day, self.all_dates[signal_index - days]
 
-    def _get_industry_returns(self, lookback_days: int = 60) -> pd.DataFrame:
+    def _get_industry_returns(
+        self, lookback_days: int = 60, *, exclude_st: bool = True,
+        exclude_delisted: bool = True, exclude_suspended: bool = True,
+        min_list_days: int = 365,
+    ) -> pd.DataFrame:
         """Point-in-time equal-weight industry return ranking, ascending (largest decline first)."""
         window = self._return_window(lookback_days)
         if window is None:
@@ -1078,11 +1082,23 @@ class StrategyRuntime:
         signal_day, base_day = window
         returns = self._adjusted_return_map(int(lookback_days), signal_day, base_day)
         mapping = self._industry_map(signal_day)
+        list_cutoff = signal_day - timedelta(days=int(min_list_days)) if int(min_list_days) > 0 else None
         grouped: dict[str, list[float]] = {}
         for code, value in returns.items():
             industry_name = mapping.get(code)
-            if industry_name:
-                grouped.setdefault(industry_name, []).append(value)
+            if not industry_name:
+                continue
+            item = self._instruments.get(code)
+            name = item.name if item else code
+            if exclude_st and ("ST" in name.upper() or "退" in name):
+                continue
+            if exclude_delisted and item is not None and getattr(item, "list_status", "L") not in {"L", None}:
+                continue
+            if list_cutoff is not None and item is not None and getattr(item, "list_date", None) is not None and item.list_date > list_cutoff:
+                continue
+            # code is present in the adjusted-close snapshot on signal_day, so
+            # it necessarily traded that day; no per-stock history load needed.
+            grouped.setdefault(industry_name, []).append(value)
         rows = []
         for name, values in grouped.items():
             average = sum(values) / len(values)
@@ -1093,7 +1109,11 @@ class StrategyRuntime:
             })
         return pd.DataFrame(rows).sort_values(["return", "industry_name"]).reset_index(drop=True) if rows else pd.DataFrame(columns=["industry_code", "industry_name", "return", "return_pct", "member_count"])
 
-    def _get_industry_stock_returns(self, industry: str, lookback_days: int = 120) -> pd.DataFrame:
+    def _get_industry_stock_returns(
+        self, industry: str, lookback_days: int = 120, *,
+        exclude_st: bool = True, exclude_delisted: bool = True,
+        exclude_suspended: bool = True, min_list_days: int = 365,
+    ) -> pd.DataFrame:
         """Point-in-time stock total returns inside one Shenwan L1 industry."""
         window = self._return_window(lookback_days)
         columns = ["ts_code", "name", "industry_name", "return", "return_pct"]
@@ -1103,12 +1123,25 @@ class StrategyRuntime:
         mapping = self._industry_map(signal_day)
         target_name = self._classification_by_code.get(industry, industry)
         returns = self._adjusted_return_map(int(lookback_days), signal_day, base_day)
+        list_cutoff = signal_day - timedelta(days=int(min_list_days)) if int(min_list_days) > 0 else None
         rows = []
         for code, value in returns.items():
             if mapping.get(code) != target_name:
                 continue
             item = self._instruments.get(code)
-            rows.append({"ts_code": code, "name": item.name if item else code, "industry_name": target_name, "return": value, "return_pct": round(value * 100.0, 4)})
+            name = item.name if item else code
+            is_st = "ST" in name.upper() or "退" in name
+            if exclude_st and is_st:
+                continue
+            if exclude_delisted and item is not None and getattr(item, "list_status", "L") not in {"L", None}:
+                continue
+            if list_cutoff is not None and item is not None and getattr(item, "list_date", None) is not None and item.list_date > list_cutoff:
+                continue
+            rows.append({
+                "ts_code": code, "name": name, "industry_name": target_name,
+                "return": value, "return_pct": round(value * 100.0, 4),
+                "is_st": is_st, "list_status": getattr(item, "list_status", "L") if item else "L",
+            })
         return pd.DataFrame(rows).sort_values(["return", "ts_code"]).reset_index(drop=True) if rows else pd.DataFrame(columns=columns)
 
     def _get_industry_name(self, security: str) -> str:
@@ -1149,9 +1182,11 @@ class StrategyRuntime:
             limit_rate = 0.30
         elif symbol.startswith(("300", "301", "688", "689")):
             limit_rate = 0.20
-        elif is_st:
-            limit_rate = 0.05
         else:
+            # Historical point-in-time ST status is not persisted. Current
+            # instrument names must not be projected backwards: a stock called
+            # ST today may have traded normally years ago. Use board rules and
+            # never infer a historical 5% limit from today's name.
             limit_rate = 0.10
         previous = Decimal(str(bar["pre_close"]))
         up = (previous * (Decimal("1") + Decimal(str(limit_rate)))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -1255,9 +1290,9 @@ class StrategyRuntime:
                 return self._reject(order, "卖出价低于跌停价")
         else:
             candidate = self._slippage_price(base_price, side)
-            if math.isfinite(high_limit) and candidate > high_limit + 1e-9:
+            if side == "buy" and math.isfinite(high_limit) and candidate > high_limit + 1e-9:
                 return self._reject(order, "涨停或滑点后价格超过涨停价，无法买入")
-            if math.isfinite(low_limit) and candidate < low_limit - 1e-9:
+            if side == "sell" and math.isfinite(low_limit) and candidate < low_limit - 1e-9:
                 return self._reject(order, "跌停或滑点后价格低于跌停价，无法卖出")
             price = self._round_price(code, candidate)
 
@@ -1582,7 +1617,7 @@ class StrategyRuntime:
                 "生命周期按时间执行：run_* 优先于同刻钩子；before_trading_start=09:20、handle_data=09:30、after_trading_end=15:10",
                 "当前沙箱为AST受限进程内执行：仅放行 jqdata/numpy/pandas/math/statistics/datetime 兼容导入；禁止 while/class/文件/网络/动态执行",
                 "按未复权真实价格和整数股撮合；买入100股整手、T+1、成交量参与率、最低佣金、卖出印花税与滑点均已计入",
-                "涨跌停按昨收及板块规则推算（主板10%/ST5%、双创20%、北交所30%，上市前5个交易日不限制）；历史ST名称与交易所特殊情形尚未单独建表",
+                "涨跌停按昨收及板块规则推算（主板10%、双创20%、北交所30%，上市前5个交易日不限制）；不拿今天的ST名称回推历史5%涨跌停，历史ST时点状态尚未单独建表",
                 "日频数据无法还原分钟路径：盘中任意 HH:MM 任务按开盘价与开盘成交量撮合；限价单仅在开盘或收盘回调按当日高低价判断",
                 "attribute_history 返回当前日之前的日线，默认前复权；get_price 可通过 fq=None/pre/qfq/post/hfq 取数，并受当前时点可见范围约束",
                 "未接入历史分红送转现金入账、配股、分钟/tick撮合、融资融券和期货；复权因子只用于研究序列与总回报基准",
