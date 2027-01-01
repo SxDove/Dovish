@@ -38,7 +38,10 @@ class CanslimScreeningService:
         self.financial = SqlFinancialRepository(session)
         self.industry = SqlIndustryRepository(session)
 
-    def screen(self, trade_date: date | None = None, min_score: int = 5) -> dict:
+    def screen(
+        self, trade_date: date | None = None, min_score: int = 5,
+        instruments: dict[str, object] | None = None,
+    ) -> dict:
         started = clock.perf_counter()
         chosen = trade_date or self.market.get_latest_trade_date("daily_basic")
         if chosen is None:
@@ -60,7 +63,8 @@ class CanslimScreeningService:
             snapshots[day][code] = {"close": _f(close), "pct": _f(pct), "vol": _f(vol), "amount": _f(amount)}
         now = snapshots[chosen]
         basics = self.market.get_daily_basics_by_date(chosen, as_of)
-        instruments = {item.ts_code: item for item in self.metadata.list_instruments(asset_type="stock", list_status="L")}
+        if instruments is None:
+            instruments = {item.ts_code: item for item in self.metadata.list_instruments(asset_type="stock", list_status="L")}
         one_year_ago = chosen - timedelta(days=365)
         filter_stats = {}
 

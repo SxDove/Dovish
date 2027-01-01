@@ -35,6 +35,7 @@ from app.repositories.industry_reader import SqlIndustryRepository
 from app.repositories.market_reader import SqlMarketRepository
 from app.repositories.metadata_reader import SqlMetadataRepository
 from app.services.screening.smallcap import SmallcapScreeningService
+from app.services.screening.canslim import CanslimScreeningService
 
 
 class StrategyExecutionError(ValueError):
@@ -733,6 +734,7 @@ class StrategyRuntime:
         self._code_industry_cache: dict[date, dict[str, str]] = {}
         self._smallcap_cache: dict[tuple[Any, ...], pd.DataFrame] = {}
         self._adjusted_return_cache: dict[tuple[date, int, date], dict[str, float]] = {}
+        self._canslim_cache: dict[tuple[date, int], dict[str, Any]] = {}
         self.corporate_actions: list[dict[str, Any]] = []
         loader = getattr(self.industry, "list_memberships", None)
         self._industry_memberships = list(loader()) if callable(loader) else None
@@ -1145,6 +1147,29 @@ class StrategyRuntime:
             })
         return pd.DataFrame(rows).sort_values(["return", "ts_code"]).reset_index(drop=True) if rows else pd.DataFrame(columns=columns)
 
+    def _get_canslim_snapshot(self, min_score: int = 5) -> dict[str, Any]:
+        """Run the same eight-dimension CANSLIM screen over a point-in-time cloud snapshot."""
+        if self.current_day is None:
+            raise StrategyExecutionError("get_canslim_snapshot 只能在策略运行期间调用")
+        signal_day = self._visible_end()
+        if signal_day is None:
+            return {"stocks": pd.DataFrame(), "market_ok": False, "market_state": "数据不足", "top_sectors": []}
+        key = (signal_day, int(min_score))
+        if key not in self._canslim_cache:
+            result = CanslimScreeningService(self.session).screen(
+                trade_date=signal_day, min_score=int(min_score),
+                instruments={code: item for code, item in self._instruments.items() if getattr(item, "list_status", None) == "L"},
+            )
+            meta = result.get("meta", {})
+            self._canslim_cache[key] = {
+                "stocks": pd.DataFrame(result.get("stocks", [])),
+                "market_ok": bool(meta.get("market_ok", False)),
+                "market_state": meta.get("market_state", "数据不足"),
+                "top_sectors": list(meta.get("top_sectors", [])),
+                "min_score": int(min_score),
+            }
+        return {**self._canslim_cache[key], "stocks": self._canslim_cache[key]["stocks"].copy()}
+
     def _get_industry_name(self, security: str) -> str:
         day = self.current_day or self.request.start_date
         return self._industry_name_for(day, security)
@@ -1481,6 +1506,7 @@ class StrategyRuntime:
             "get_smallcap_candidates": self._get_smallcap_candidates,
             "get_industry_returns": self._get_industry_returns,
             "get_industry_stock_returns": self._get_industry_stock_returns,
+            "get_canslim_snapshot": self._get_canslim_snapshot,
             "order": self._order, "order_value": self._order_value_api,
             "order_target": self._order_target, "order_target_value": self._order_target_value,
             "order_target_percent": self._order_target_percent,

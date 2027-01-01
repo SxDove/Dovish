@@ -394,3 +394,34 @@ def test_corporate_action_factor_jump_increases_shares_and_adjusts_cost(monkeypa
     runtime.phase = "open"
     runtime._mark_positions("open")
     assert position.value == pytest.approx(1500 * 6.7)
+
+
+def test_canslim_snapshot_uses_previous_completed_day_and_returns_market_regime(monkeypatch):
+    d0 = date(2026, 1, 2)
+    rows = [
+        bar_row("600000.SH", d0, previous=10, open_price=10, high=10, low=10, close=10),
+        bar_row("600000.SH", D1, previous=10, open_price=10, high=10, low=10, close=10),
+    ]
+    captured: dict = {}
+
+    class FakeCanslimService:
+        def __init__(self, _session):
+            pass
+
+        def screen(self, **kwargs):
+            captured.update(kwargs)
+            return {
+                "stocks": [{"ts_code": "600000.SH", "name": "浦发银行", "score": 7, "details": {"RPS": 88.0}}],
+                "meta": {"market_ok": True, "market_state": "正常", "top_sectors": ["银行"]},
+            }
+
+    monkeypatch.setattr(module, "CanslimScreeningService", FakeCanslimService)
+    runtime = build_runtime(monkeypatch, rows)
+    runtime.current_day = D1
+    runtime.current_dt = datetime.combine(D1, dt_time(9, 30))
+    runtime.phase = "open"
+    snapshot = runtime._get_canslim_snapshot(min_score=5)
+    assert captured["trade_date"] == d0 and captured["min_score"] == 5
+    assert snapshot["market_ok"] is True and snapshot["market_state"] == "正常"
+    assert snapshot["stocks"].iloc[0]["ts_code"] == "600000.SH"
+    assert snapshot["stocks"].iloc[0]["score"] == 7
