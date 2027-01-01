@@ -1,4 +1,4 @@
-"""Contracts for user-authored daily strategy scripts."""
+"""Contracts for user-authored daily strategy scripts and saved executions."""
 from __future__ import annotations
 
 from datetime import date
@@ -6,8 +6,7 @@ from datetime import date
 from pydantic import BaseModel, Field, model_validator
 
 
-class ScriptBacktestRequest(BaseModel):
-    code: str = Field(min_length=20, max_length=50_000, description="包含 initialize(context) 的策略 Python 代码")
+class BacktestConfigRequest(BaseModel):
     start_date: date
     end_date: date
     initial_capital: float = Field(default=1_000_000.0, gt=0)
@@ -24,3 +23,11 @@ class ScriptBacktestRequest(BaseModel):
         if self.start_date >= self.end_date:
             raise ValueError("start_date must be before end_date")
         return self
+
+
+class ScriptBacktestRequest(BacktestConfigRequest):
+    code: str = Field(min_length=20, max_length=50_000, description="包含 initialize(context) 的策略 Python 代码")
+
+
+class SavedBacktestRequest(BacktestConfigRequest):
+    strategy_version_id: int = Field(gt=0, description="要执行的不可变策略版本主键")
