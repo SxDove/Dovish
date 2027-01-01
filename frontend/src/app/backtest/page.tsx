@@ -124,6 +124,7 @@ export default function BacktestPage() {
     () => strategies.find((item) => item.id === selectedId) || detail,
     [strategies, selectedId, detail],
   );
+  const runningRun = useMemo(() => runs.find((item) => item.status === "running") || null, [runs]);
 
   const refreshStrategyList = async (preferredId?: number) => {
     const data = await apiRequest<ListResponse<StrategySummary>>("/api/v1/strategies");
@@ -300,6 +301,12 @@ export default function BacktestPage() {
     setRunningBacktest(true);
     setError("");
     setNotice("");
+    let polling = false;
+    const timer = window.setInterval(() => {
+      if (polling) return;
+      polling = true;
+      void refreshRuns(detail.id).catch(() => undefined).finally(() => { polling = false; });
+    }, 750);
     try {
       const payload = await apiRequest<BacktestResult>("/api/v1/strategies/" + detail.id + "/backtests", {
         method: "POST",
@@ -311,6 +318,7 @@ export default function BacktestPage() {
       setError(err instanceof Error ? err.message : "回测失败");
       setResult(null);
     } finally {
+      window.clearInterval(timer);
       setRunningBacktest(false);
       try {
         await Promise.all([refreshRuns(detail.id), refreshStrategyList(detail.id)]);
@@ -497,7 +505,7 @@ export default function BacktestPage() {
                   <span className="text-[11px] text-accent-light">基准：{form.benchmark_code} · 回测绑定 V{selectedVersion?.version_no ?? "?"}，不会读取编辑器里未保存的内容</span>
                   <div className="ml-auto flex gap-2">{!archived && <button type="button" onClick={() => { void archiveStrategy(); }} className="rounded-lg border border-border px-3 py-1.5 text-[11px] text-accent-light hover:bg-surface-hover">归档</button>}<button type="button" onClick={() => { void deleteStrategy(); }} disabled={runningBacktest || savingVersion} className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-40">删除策略</button></div>
                 </div>
-                {runningBacktest && <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-800">正在执行策略事件循环并写入 PostgreSQL；成功后会自动刷新右侧回测历史。</div>}
+                {runningBacktest && <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900"><div className="flex items-center justify-between gap-3"><b>{runningRun ? "回测记录 #" + runningRun.run_id + " · " + (runningRun.progress_message || "正在运行") : "正在创建回测任务并初始化策略…"}</b><span className="font-mono font-bold">{runningRun ? runningRun.progress_pct.toFixed(1) + "%" : "…"}</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-sky-100"><div className="h-full rounded-full bg-sky-500 transition-all duration-500" style={{ width: (runningRun?.progress_pct || 0) + "%" }} /></div><div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-sky-700"><span>当前模拟日期：{runningRun?.current_date || (runningRun?.progress_message || "等待引擎启动")}</span><span>{runningRun?.total_days ? runningRun.processed_days + " / " + runningRun.total_days + " 个交易日" : "正在读取交易日历"}</span></div></div>}
               </section>
 
               <div className="grid gap-4 lg:grid-cols-2">
@@ -520,6 +528,7 @@ export default function BacktestPage() {
                       return <button key={run.run_id} type="button" onClick={() => { void openRun(run.run_id); }} disabled={openingRunId === run.run_id} className={"block w-full px-4 py-3 text-left transition hover:bg-stone-50 disabled:opacity-60 " + (active ? "bg-amber-50/70" : "")}>
                         <div className="flex items-center justify-between gap-2"><div className="flex items-center gap-2"><span className="font-mono text-xs font-bold">#{run.run_id}</span><span className="rounded bg-stone-900 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">V{run.version_no ?? "?"}</span><span className={"rounded px-1.5 py-0.5 text-[9px] font-bold " + statusStyle}>{run.status === "success" ? "成功" : run.status === "failed" ? "失败" : "执行中"}</span></div><span className="text-[10px] text-accent-light">{durationLabel(run.duration_ms)}</span></div>
                         <div className="mt-1 flex items-center justify-between text-[10px] text-accent-light"><span>{run.start_date} → {run.end_date}</span><span>{shortDate(run.created_at)}</span></div>
+                        {run.status === "running" && <div className="mt-2 rounded-lg bg-sky-50 p-2 text-[10px] text-sky-800"><div className="flex items-center justify-between"><span>{run.current_date ? "已测到 " + run.current_date : (run.progress_message || "正在初始化")}</span><span className="font-mono font-bold">{run.progress_pct.toFixed(1)}%</span></div><div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-sky-100"><div className="h-full rounded-full bg-sky-500 transition-all duration-500" style={{ width: run.progress_pct + "%" }} /></div><div className="mt-1 text-right">{run.total_days ? run.processed_days + " / " + run.total_days + " 个交易日" : "读取交易日历中"}</div></div>}
                         {run.status === "success" && run.metrics && <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10px]"><span className={Number(run.metrics.cumulative_return_pct || 0) >= 0 ? "text-rose-600" : "text-emerald-600"}>收益 {Number(run.metrics.cumulative_return_pct || 0).toFixed(2)}%</span><span>回撤 {Number(run.metrics.max_drawdown_pct || 0).toFixed(2)}%</span><span>夏普 {run.metrics.sharpe_ratio == null ? "—" : Number(run.metrics.sharpe_ratio).toFixed(3)}</span><span>{run.metrics.trade_count ?? 0} 笔交易</span></div>}
                         {run.status === "failed" && <div className="mt-1 line-clamp-2 text-[10px] text-rose-600">{run.error_message || "策略执行失败"}</div>}
                       </button>;

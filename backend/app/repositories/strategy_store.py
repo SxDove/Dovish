@@ -95,7 +95,8 @@ class StrategyRepository:
             strategy_id=strategy_id, strategy_version_id=strategy_version_id,
             status="running", engine_version=engine_version, start_date=start_date, end_date=end_date,
             initial_capital=Decimal(str(initial_capital)), request_params=request_params,
-            created_at=now, finished_at=None,
+            created_at=now, finished_at=None, total_days=None, processed_days=0,
+            current_date=None, progress_message="初始化策略",
         )
         self.session.add(item)
         self.session.flush()

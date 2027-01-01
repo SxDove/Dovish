@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from hashlib import sha256
+import time
 from typing import Any, Callable
 
 from sqlalchemy.orm import Session
@@ -97,6 +98,11 @@ class BacktestLibraryService:
     def _run_summary(self, run: BacktestRun) -> dict[str, Any]:
         strategy = self.repo.get_strategy(run.strategy_id)
         version = self.repo.get_version(run.strategy_version_id)
+        total_days = run.total_days
+        processed_days = run.processed_days or 0
+        progress_pct = 100.0 if run.status == "success" else (
+            round(min(100.0, processed_days / total_days * 100.0), 1) if total_days else 0.0
+        )
         return {
             "run_id": run.id,
             "strategy_id": run.strategy_id,
@@ -113,6 +119,11 @@ class BacktestLibraryService:
             "metrics": run.metrics,
             "error_message": run.error_message,
             "duration_ms": run.duration_ms,
+            "total_days": total_days,
+            "processed_days": processed_days,
+            "current_date": run.current_date.isoformat() if run.current_date else None,
+            "progress_pct": progress_pct,
+            "progress_message": run.progress_message,
             "created_at": self._iso(run.created_at),
             "finished_at": self._iso(run.finished_at),
         }
@@ -245,12 +256,35 @@ class BacktestLibraryService:
         )
         # Commit the running row first: even a strategy syntax/runtime failure remains auditable.
         self.session.commit()
+
+        last_progress_flush = 0.0
+
+        def on_progress(processed: int, total: int, current_day, _equity: float) -> None:
+            nonlocal last_progress_flush
+            run.total_days = total
+            run.processed_days = processed
+            run.current_date = current_day
+            run.progress_message = f"正在回测 {current_day.isoformat()}"
+            now = time.monotonic()
+            # Day callbacks are cheap, but committing every simulated day over
+            # the cloud tunnel delays a one-year run by a minute. Flush at most
+            # roughly once per second while always flushing the first/final day.
+            if processed == 1 or processed == total or now - last_progress_flush >= 0.75:
+                last_progress_flush = now
+                self.session.commit()
+
         try:
-            result = self.runtime_factory(self.session, script_request).run()
+            runtime = self.runtime_factory(self.session, script_request, on_progress)
+            if hasattr(runtime, "trade_days"):
+                run.total_days = len(runtime.trade_days)
+                run.progress_message = "初始化策略并读取数据"
+                self.session.commit()
+            result = runtime.run()
         except StrategyExecutionError as exc:
             finished = self._now()
             run.status = "failed"
             run.error_message = str(exc)
+            run.progress_message = "回测执行失败"
             run.finished_at = finished
             run.duration_ms = max(0, int((finished - started).total_seconds() * 1000))
             self.session.commit()
@@ -259,6 +293,7 @@ class BacktestLibraryService:
             finished = self._now()
             run.status = "failed"
             run.error_message = f"{type(exc).__name__}: {exc}"
+            run.progress_message = "回测执行失败"
             run.finished_at = finished
             run.duration_ms = max(0, int((finished - started).total_seconds() * 1000))
             self.session.commit()
@@ -284,6 +319,10 @@ class BacktestLibraryService:
         run.metrics = result["metrics"]
         run.result_payload = payload
         run.error_message = None
+        run.progress_message = "回测完成"
+        if run.total_days:
+            run.processed_days = run.total_days
+        run.current_date = run.data_end
         run.finished_at = finished
         run.duration_ms = duration_ms
         strategy.updated_at = finished

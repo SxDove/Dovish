@@ -687,9 +687,13 @@ class StrategyRuntime:
     HOOK_HANDLE_DATA = dt_time(9, 30)
     HOOK_AFTER_TRADING = dt_time(15, 10)
 
-    def __init__(self, session: Session, request: ScriptBacktestRequest):
+    def __init__(
+        self, session: Session, request: ScriptBacktestRequest,
+        progress_callback: Callable[[int, int, date, float], None] | None = None,
+    ):
         self.session = session
         self.request = request
+        self.progress_callback = progress_callback
         self.market = SqlMarketRepository(session)
         self.metadata = SqlMetadataRepository(session)
         self.industry = SqlIndustryRepository(session)
@@ -1368,7 +1372,8 @@ class StrategyRuntime:
             for name in ("before_trading_start", "handle_data", "after_trading_end")
         }
 
-        for day in trade_days:
+        total_trade_days = len(trade_days)
+        for day_index, day in enumerate(trade_days, start=1):
             self.current_day = day
             self.portfolio.new_day()
             events: list[tuple[dt_time, int, int, str, Any]] = []
@@ -1422,6 +1427,8 @@ class StrategyRuntime:
                 "holdings_value": round(self.portfolio.total_value - self.portfolio.cash, 2),
                 "benchmark_equity": round(benchmark_equity, 2) if benchmark_equity is not None else None,
             })
+            if self.progress_callback is not None:
+                self.progress_callback(day_index, total_trade_days, day, self.portfolio.total_value)
 
         self.phase = "after_close"
         self.current_dt = datetime.combine(trade_days[-1], dt_time(15, 30))

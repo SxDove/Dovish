@@ -118,6 +118,19 @@ class FailedRuntime:
         raise StrategyExecutionError("策略在 2026-01-05 执行失败: ValueError: bad signal")
 
 
+class ProgressRuntime:
+    def __init__(self, progress_callback):
+        self.progress_callback = progress_callback
+        self.trade_days = [date(2026, 1, 5), date(2026, 1, 6)]
+        self.calls = []
+
+    def run(self):
+        for index, day in enumerate(self.trade_days, start=1):
+            self.calls.append((index, len(self.trade_days), day))
+            self.progress_callback(index, len(self.trade_days), day, 100000.0 + index)
+        return SuccessRuntime().run()
+
+
 def request(code: str) -> StrategyCreateRequest:
     return StrategyCreateRequest(name="二十日动量", description="测试策略", tags=["动量", "周频", "动量"], code=code, change_note="初版")
 
@@ -191,6 +204,29 @@ def test_failed_strategy_execution_stays_in_history_with_error_reason():
     assert "bad signal" in run.error_message and run.finished_at is not None
     reopened = service.get_run(run.id)
     assert reopened["status"] == "failed" and "bad signal" in reopened["error"]
+
+
+def test_backtest_progress_is_committed_day_by_day_and_returned_in_history():
+    repo = FakeRepository()
+    holder: dict[str, ProgressRuntime] = {}
+
+    def factory(_session, _request, callback):
+        runtime = ProgressRuntime(callback)
+        holder["runtime"] = runtime
+        return runtime
+
+    service = BacktestLibraryService(FakeSession(), repository=repo, runtime_factory=factory)
+    code = "def initialize(context):\n    run_daily(tick)\ndef tick(context):\n    pass\n"
+    service.create_strategy(request(code))
+    payload = service.run_backtest(1, SavedBacktestRequest(strategy_version_id=1, start_date=date(2026, 1, 5), end_date=date(2026, 1, 6)))
+    run = repo.get_run(payload["run_id"])
+    assert holder["runtime"].calls == [(1, 2, date(2026, 1, 5)), (2, 2, date(2026, 1, 6))]
+    assert run.total_days == 2 and run.processed_days == 2
+    assert run.current_date == date(2026, 1, 6)
+    assert run.progress_message == "回测完成"
+    summary = service.list_runs(strategy_id=1)["items"][0]
+    assert summary["progress_pct"] == 100.0
+    assert summary["processed_days"] == 2 and summary["current_date"] == "2026-01-06"
 
 
 def test_hard_delete_removes_strategy_versions_and_run_audit():

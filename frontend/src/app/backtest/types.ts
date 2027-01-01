@@ -140,6 +140,11 @@ export interface RunSummary {
   metrics: Partial<Metrics> | null;
   error_message: string | null;
   duration_ms: number | null;
+  total_days: number | null;
+  processed_days: number;
+  current_date: string | null;
+  progress_pct: number;
+  progress_message: string | null;
   created_at: string;
   finished_at: string | null;
 }
