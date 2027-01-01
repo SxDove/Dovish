@@ -25,6 +25,12 @@ TABLE_COMMENTS = {
     "strategy": "用户策略库：策略名称、说明、标签与生命周期状态",
     "strategy_version": "不可变策略版本：每次代码提交保存独立源码与 SHA-256，不覆盖历史版本",
     "backtest_run": "策略回测历史：关联不可变策略版本并保存参数、状态、指标与完整结果快照",
+    "agent_session": "投研 Agent 会话：保存用户研究对话的标题、状态与时间",
+    "agent_message": "投研 Agent 会话消息：保存用户输入与助手最终回答",
+    "agent_run": "投研 Agent 单次运行：状态、模型、澄清断点与最终答案",
+    "agent_step": "投研 Agent 运行步骤：模型决策、澄清、工具调用和回答时间线",
+    "agent_tool_call": "投研 Agent 工具调用审计：白名单工具、参数、结果与错误",
+    "agent_evidence": "投研 Agent 事实证据：每次成功工具调用产生的可追溯原始结果",
 }
 
 _SOURCE = {
@@ -278,6 +284,37 @@ COLUMN_COMMENTS = {
         "progress_message": "回测进度说明：初始化、运行中、完成或失败",
         "created_at": "本次回测创建时间（UTC）",
         "finished_at": "本次回测结束时间（UTC）；running 状态为空",
+    },
+    "agent_session": {
+        "id": "会话自增主键", "title": "会话标题，默认取首条用户输入摘要", "status": "会话状态：active 活跃",
+        "created_at": "会话创建时间（UTC）", "updated_at": "会话最近消息时间（UTC）",
+    },
+    "agent_message": {
+        "id": "消息自增主键", "session_id": "所属会话主键", "role": "消息角色：user 用户、assistant 助手",
+        "content": "消息正文", "created_at": "消息创建时间（UTC）",
+    },
+    "agent_run": {
+        "id": "Agent 运行自增主键", "session_id": "所属会话主键", "user_message_id": "触发本次运行的用户消息主键",
+        "status": "运行状态：running 执行中、waiting_user 等待澄清、success 成功、failed 失败",
+        "model": "本次运行的模型标识", "prompt_version": "系统提示词版本", "answer": "最终回答正文",
+        "error": "失败错误摘要", "checkpoint": "自研状态对象与模型消息检查点 JSON，用于同一 run 断点恢复",
+        "created_at": "运行创建时间（UTC）", "started_at": "运行开始时间（UTC）", "finished_at": "运行结束时间（UTC）",
+    },
+    "agent_step": {
+        "id": "步骤自增主键", "run_id": "所属运行主键", "sequence": "运行内步骤序号",
+        "kind": "步骤类型：model、tool、clarify、answer、error", "state": "步骤状态",
+        "input_summary": "步骤输入摘要 JSON", "output_summary": "步骤输出摘要 JSON",
+        "elapsed_ms": "步骤耗时，毫秒", "created_at": "步骤创建时间（UTC）",
+    },
+    "agent_tool_call": {
+        "id": "工具调用自增主键", "run_id": "所属运行主键", "step_id": "所属步骤主键",
+        "tool_name": "白名单工具名称", "arguments": "工具参数字典 JSON", "result_data": "工具返回的结构化结果 JSON",
+        "ok": "工具是否成功", "error": "工具错误摘要", "elapsed_ms": "工具耗时，毫秒", "created_at": "调用创建时间（UTC）",
+    },
+    "agent_evidence": {
+        "id": "证据自增主键", "run_id": "所属运行主键", "tool_call_id": "来源工具调用主键",
+        "source": "事实来源，例如 postgresql", "symbol": "证据对应证券代码", "field": "证据字段或工具名",
+        "value": "原始证据值 JSON", "observed_at": "证据查询时间或业务时点", "created_at": "证据落库时间（UTC）",
     },
 }
 

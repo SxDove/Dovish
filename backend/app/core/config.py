@@ -23,6 +23,9 @@ class Settings:
     tushare_token: str
     tushare_rate_limit_per_minute: int
     raw_data_dir: Path
+    deepseek_api_key: str
+    deepseek_base_url: str
+    deepseek_model: str
 
     @property
     def is_development(self) -> bool:
@@ -49,4 +52,7 @@ def get_settings() -> Settings:
         tushare_token=os.getenv("TUSHARE_TOKEN", "").strip(),
         tushare_rate_limit_per_minute=max(1, rate_limit),
         raw_data_dir=raw_dir.resolve(),
+        deepseek_api_key=os.getenv("DEEPSEEK_API_KEY", "").strip(),
+        deepseek_base_url=os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1").strip().rstrip("/"),
+        deepseek_model=os.getenv("DEEPSEEK_MODEL", "deepseek-chat").strip(),
     )
