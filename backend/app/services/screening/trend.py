@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.data_sources.tushare.client import _normalize_tscode
 from app.repositories.market_reader import SqlMarketRepository
+from app.repositories.industry_reader import SqlIndustryRepository
 from app.repositories.metadata_reader import SqlMetadataRepository
 from app.services.analytics import technical
 from app.services.analytics.trend import chart_analysis, micro_analysis
@@ -31,6 +32,7 @@ class TrendScreeningService:
         self.metadata = SqlMetadataRepository(session)
         self.market = SqlMarketRepository(session)
         self.canslim = CanslimScreeningService(session)
+        self.industry = SqlIndustryRepository(session)
 
     def _canslim_result(self, trade_date=None):
         return self.canslim.screen(trade_date=trade_date, min_score=5)
@@ -90,12 +92,13 @@ class TrendScreeningService:
         for period in ("d5", "d10", "d20"):
             top_sectors.update(sorted(rankings, key=lambda name: rankings[name].get(period, 0), reverse=True)[:6])
         instruments = {item.ts_code: item for item in self.metadata.list_instruments(asset_type="stock", list_status="L")}
+        industry_by_code = self.industry.industry_map_as_of(chosen)
         basics = {item.ts_code: item for item in self.market.get_daily_basics_by_date(chosen, as_of)}
         one_year_ago = chosen - timedelta(days=365)
         candidates = []
         for code, inst in instruments.items():
             basic = basics.get(code)
-            if basic is None or inst.industry not in top_sectors:
+            if basic is None or industry_by_code.get(code) not in top_sectors:
                 continue
             if "ST" in inst.name.upper() or "退" in inst.name or code.startswith(("68", "30", "8", "92")) or code.endswith(".BJ"):
                 continue
@@ -123,6 +126,6 @@ class TrendScreeningService:
                 continue
             any_pass = any(item.get("passed") for item in result.get("combos", {}).get("results", []))
             best = result["combos"].get("best")
-            passed.append({"code": code.split(".")[0], "ts_code": code, "name": inst.name, "industry": inst.industry or "", "combo_passed": any_pass, "best_combo": best.get("name") if best else None, "best_score": best.get("score", 0) if best else 0, "circ_mv": round(circ / 1e8, 1), "turnover_rate": round(turnover, 2)})
+            passed.append({"code": code.split(".")[0], "ts_code": code, "name": inst.name, "industry": industry_by_code.get(code, ""), "combo_passed": any_pass, "best_combo": best.get("name") if best else None, "best_score": best.get("score", 0) if best else 0, "circ_mv": round(circ / 1e8, 1), "turnover_rate": round(turnover, 2)})
         passed.sort(key=lambda item: item["best_score"], reverse=True)
         return {"stocks": passed, "total": len(passed), "combo_passed": sum(item["combo_passed"] for item in passed), "total_candidates": len(candidates), "filter_stats": {"强势板块内": sum(1 for i in instruments.values() if i.industry in top_sectors), "市值10亿~3000亿+换手≥2%": len(candidates), "近10日A20峰值>45°": len(passed), "六维组合命中": sum(item["combo_passed"] for item in passed)}, "sectors": sorted(top_sectors), "date": chosen.isoformat(), "logic_version": 6, "source": "postgresql", "elapsed": round(clock.perf_counter() - started, 3)}

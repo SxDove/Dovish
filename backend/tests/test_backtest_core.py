@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from app.backtest.contracts import BacktestRequest
 from app.backtest.metrics import performance_metrics, weekly_return_series
+from app.backtest.script_runtime import StrategyExecutionError, validate_strategy_ast
 from app.services.analytics.sector import equal_weight_industry_returns, rank_industries
 
 
@@ -45,3 +46,15 @@ def test_backtest_request_requires_explicit_stock_scope():
         BacktestRequest(n=60, m=2, p=3, start_date=date(2026, 1, 1), end_date=date(2026, 12, 1))
     request = BacktestRequest(n=60, m=2, p=3, stock_scope="per_industry", start_date=date(2026, 1, 1), end_date=date(2026, 12, 1))
     assert request.stock_scope == "per_industry"
+
+
+def test_strategy_ast_sandbox_allows_functions_and_rejects_escape_surfaces():
+    tree = validate_strategy_ast("def initialize(context):\n    run_weekly(rebalance, weekday=1, time='open')\n")
+    assert isinstance(tree, object)
+    for code in (
+        "import os\ndef initialize(context):\n    pass",
+        "def initialize(context):\n    while True:\n        pass",
+        "def initialize(context):\n    x = ().__class__",
+    ):
+        with pytest.raises(StrategyExecutionError):
+            validate_strategy_ast(code)

@@ -30,7 +30,7 @@ Dovish 是一个由 Next.js 前端和 FastAPI 后端组成的 A 股量化分析�
 - **结构化数据主链路已切到云端 PostgreSQL**：`backend/scripts/sync_data.py` 负责元数据、全 A 股日线/复权/每日指标、66 只 ETF/LOF 日线、全指等权与上证指数日线和三年财务数据的幂等同步。`/sectors` 已改读 `/api/v1/sectors/overview`，查询期不访问 Tushare。
 - **数据库中心**：`/database` 每 15 秒读取 `/api/v1/database/overview`；`POST /api/v1/database/sync` 在后台按步骤调用 `IngestionService`，通过 `/api/v1/database/sync` 返回实时进度，结果写入 `ingestion_run`。
 - **Agent 脚手架**：`backend/app/agent/` 已落地类型化工具契约、注册表与 3 个真实只读 PostgreSQL 工具；`GET /api/v1/agent/capabilities` 可查看能力清单。当前前端 `/api/agent` 仍是临时模型网关，正式运行时与证据审计按开发文档的 Agent 专项方案推进。
-- **回测研究内核与面板**：打开 `http://localhost:3000/backtest`，通过参数表单调用 `POST /api/v1/backtests/runs` 运行单组“过去 n 日跌幅最大行业 → 行业内跌幅最大股票 → 周度调仓”的确定性回测，查看净值/回撤曲线、指标卡、调仓、交易与未平仓，并可导出汇总和交易 CSV；参数网格、数据库持久化与 Agent 编排尚待接入。
+- **聚宽式回测研究实验室**：`http://localhost:3000/backtest` 默认采用自由 Python 策略代码，自研日频事件循环提供 `initialize/run_daily/run_weekly/attribute_history/get_industry_stocks/order_target_value` 等 API；行业统一为申万 2021 一级历史成分。原行业跌幅策略保留为内置模板，支持净值/回撤图、指标卡、交易/持仓与 CSV 导出。
 - **资金流与妙想选股已整体移除**：后端路由、数据源、前端页面、导航、监控探针、环境变量与本地 Cookie 均已删除；新闻链路保留，包括 `/news`、`/api/global-news` 与 `/api/news/search`。
 - **旧后端已清零**：`app/legacy` 的旧算法、兼容路由和 1,800 多个旧筛选缓存全部删除；CANSLIM 的日期、板块强度、个股查询也已迁入正式 `/api/v1/screen/canslim/*`。
 - 结构化事实全部采用云端 PostgreSQL；仅保留的新闻功能使用 `core/cache.py` 做小幅 TTL 缓存，不保存业务事实。

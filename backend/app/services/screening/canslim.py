@@ -7,6 +7,7 @@ import time as clock
 from sqlalchemy.orm import Session
 
 from app.repositories.financial_reader import SqlFinancialRepository
+from app.repositories.industry_reader import SqlIndustryRepository
 from app.repositories.market_reader import SqlMarketRepository
 from app.repositories.metadata_reader import SqlMetadataRepository
 from app.services.analytics.canslim import (
@@ -35,6 +36,7 @@ class CanslimScreeningService:
         self.metadata = SqlMetadataRepository(session)
         self.market = SqlMarketRepository(session)
         self.financial = SqlFinancialRepository(session)
+        self.industry = SqlIndustryRepository(session)
 
     def screen(self, trade_date: date | None = None, min_score: int = 5) -> dict:
         started = clock.perf_counter()
@@ -93,7 +95,7 @@ class CanslimScreeningService:
         rps_map = percentile_ranks(raw_returns)
 
         # Industry-relative RPS and 5/10/20-day sector strength.
-        industry_by_code = {code: inst.industry for code, inst in instruments.items() if inst.industry}
+        industry_by_code = self.industry.industry_map_as_of(chosen)
         sector_members = {}
         for code in raw_returns:
             industry = industry_by_code.get(code)
@@ -210,9 +212,10 @@ class CanslimScreeningService:
             code = basic.ts_code
             rps = rps_map.get(code, 0)
             rank, total = sector_rank.get(code, (0, 0))
-            score, details = score_canslim(code.split(".")[0], inst.name, circ_mv, _f(basic.turnover_rate_pct), rps, market, financial[code], charts[code], industry=inst.industry or "", top_sectors=top_sectors, sector_rps=round((1 - sector_pct.get(code, 0.5)) * 100, 1), sector_rank=rank, sector_count=total)
+            industry = industry_by_code.get(code, "")
+            score, details = score_canslim(code.split(".")[0], inst.name, circ_mv, _f(basic.turnover_rate_pct), rps, market, financial[code], charts[code], industry=industry, top_sectors=top_sectors, sector_rps=round((1 - sector_pct.get(code, 0.5)) * 100, 1), sector_rank=rank, sector_count=total)
             details["流通市值"] = f"{circ_mv / 1e8:.1f}亿"; details["换手率"] = f"{_f(basic.turnover_rate_pct):.2f}%"; details["RPS"] = rps
-            scored.append({"code": code.split(".")[0], "ts_code": code, "name": inst.name, "score": score, "industry": inst.industry or "", "price": round(quote["close"], 2), "change_pct": round(quote["pct"], 2), "details": details})
+            scored.append({"code": code.split(".")[0], "ts_code": code, "name": inst.name, "score": score, "industry": industry, "price": round(quote["close"], 2), "change_pct": round(quote["pct"], 2), "details": details})
         scored.sort(key=lambda item: (-item["score"], -item["details"].get("RPS", 0)))
         high = [item for item in scored if item["score"] >= min_score]
         elapsed = round(clock.perf_counter() - started, 3)
@@ -222,7 +225,7 @@ class CanslimScreeningService:
             "total_rps_base": len(rps_map), "filter_stats": filter_stats, "min_score": min_score,
             "rps_window": f"IBD三窗口(250d×63%+125d×21%+50d×16%)；250d实际使用{len(trade_days)-1}个可得区间", "rps_note": f"数据库可得{len(trade_days)}个交易日，250日锚点取最早可得日",
             "cagr_note": "使用数据库三年利润表的可得年度点；通常为3个年报点=2个年度增长区间", "market_rule": f"{_EQUAL_WEIGHT} 全指等权 MA10单指标",
-            "market_ok": market["ok"], "market_state": market["state"], "market_count": market["count"], "market_tip": market["tip"], "market_trend": market,
+            "industry_standard": "SW2021_L1", "market_ok": market["ok"], "market_state": market["state"], "market_count": market["count"], "market_tip": market["tip"], "market_trend": market,
             "sector_rankings": {name: sector_returns[name] for name in sectors_sorted[:30]}, "top_sectors": sorted(top_sectors),
             "data_source": "postgresql", "from_cache": False,
         }}

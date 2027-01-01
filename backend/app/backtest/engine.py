@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.backtest.contracts import BacktestRequest
 from app.backtest.metrics import performance_metrics
 from app.repositories.market_reader import SqlMarketRepository
+from app.repositories.industry_reader import SqlIndustryRepository
 from app.repositories.metadata_reader import SqlMetadataRepository
 from app.services.analytics.sector import equal_weight_industry_returns, rank_industries
 
@@ -27,6 +28,7 @@ class IndustryDropBacktestEngine:
         self.session = session
         self.market = SqlMarketRepository(session)
         self.metadata = SqlMetadataRepository(session)
+        self.industry = SqlIndustryRepository(session)
 
     @staticmethod
     def _pct(value: float) -> float:
@@ -51,16 +53,12 @@ class IndustryDropBacktestEngine:
             if adjusted_close is not None:
                 snapshots[day][code] = float(adjusted_close)
 
-        instruments = {
-            item.ts_code: item
-            for item in self.metadata.list_instruments(asset_type="stock", list_status="L")
-            if item.industry
-        }
-        industry_by_code = {code: item.industry for code, item in instruments.items() if item.industry}
+        instruments = {item.ts_code: item for item in self.metadata.list_instruments(asset_type="stock", list_status="L")}
         plans = []
         for index, signal_day, execution_day in pairs:
             base_day = all_dates[index - request.n]
             current, base = snapshots.get(signal_day, {}), snapshots.get(base_day, {})
+            industry_by_code = self.industry.industry_map_as_of(signal_day)
             stock_returns: dict[str, float] = {}
             for code, price in current.items():
                 previous = base.get(code)
@@ -109,7 +107,7 @@ class IndustryDropBacktestEngine:
 
     def _load_bars(self, codes: list[str], start: date, end: date) -> dict[tuple[str, date], dict[str, float]]:
         bars = {}
-        for code, day, open_price, high, low, close in self.market.get_adjusted_ohlc_for_codes(codes, start, end):
+        for code, day, open_price, high, low, close, _volume in self.market.get_adjusted_ohlc_for_codes(codes, start, end):
             bars[(code, day)] = {
                 "open": float(open_price) if open_price is not None else 0.0,
                 "high": float(high) if high is not None else 0.0,
@@ -256,7 +254,7 @@ class IndustryDropBacktestEngine:
             "status": "ok",
             "strategy": request.strategy,
             "request": request.model_dump(mode="json"),
-            "industry_standard": "tushare_industry_current_snapshot",
+            "industry_standard": "SW2021_L1_membership_as_of_signal_date",
             "data_start": all_dates[0].isoformat(), "data_end": all_dates[-1].isoformat(),
             "backtest_start": backtest_days[0].isoformat(), "backtest_end": backtest_days[-1].isoformat(),
             "rebalance_count": executed_rebalances,
@@ -269,7 +267,7 @@ class IndustryDropBacktestEngine:
                 for code, units in holdings.items()
             ],
             "assumptions": [
-                "行业分类使用当前 Tushare stock_basic industry 快照，存在历史分类漂移限制",
+                "行业分类使用申万2021版一级行业，并按申万成分纳入/剔除日期还原每个信号日当时成分",
                 "行业与个股信号均使用复权后总回报；行业内等权汇总",
                 "每周最后一个交易日收盘形成信号，下一交易日开盘调仓",
                 "使用后复权价格单位的分数份额，不模拟100股整手与涨跌停成交限制",

@@ -20,6 +20,8 @@ TABLE_COMMENTS = {
     "balance_sheet": "上市公司资产负债表：核心指标及完整原始字段",
     "cash_flow": "上市公司现金流量表：经营、投资、筹资现金流及原始字段",
     "financial_indicator": "上市公司财务指标：ROE、利润率、偿债能力、EPS 和同比增速",
+    "industry_classification": "申万行业分类目录：行业代码、名称、层级与分类版本",
+    "industry_member_history": "申万行业历史成分：每只股票的纳入日期与剔除日期区间",
 }
 
 _SOURCE = {
@@ -204,6 +206,31 @@ COLUMN_COMMENTS = {
         "net_profit_yoy_pct": "净利润同比增长率，单位：百分点",
         "deducted_net_profit_yoy_pct": "扣除非经常性损益后的净利润同比增长率，单位：百分点",
         "raw_payload": "Tushare 原始财务指标完整字段 JSON，共保留源接口全部列",
+        **_SOURCE,
+    },
+    "industry_classification": {
+        "index_code": "申万行业指数代码，例如 801010.SI",
+        "industry_name": "申万行业名称",
+        "level": "行业层级：L1 一级、L2 二级、L3 三级",
+        "industry_code": "申万行业分类编码",
+        "is_pub": "是否发布行业指数：1 发布、0 不发布",
+        "parent_code": "上级行业分类编码",
+        "src_version": "申万分类版本，例如 SW2021",
+        **_SOURCE,
+    },
+    "industry_member_history": {
+        "l1_code": "申万一级行业指数代码，例如 801010.SI",
+        "l3_code": "申万三级行业指数代码",
+        "ts_code": "成分股票代码，例如 000001.SZ",
+        "in_date": "纳入该申万行业成分的生效日期",
+        "out_date": "剔除日期；当前仍有效时为 NULL",
+        "l1_name": "申万一级行业名称",
+        "l2_code": "申万二级行业指数代码",
+        "l2_name": "申万二级行业名称",
+        "l3_name": "申万三级行业名称",
+        "name": "Tushare 返回的成分股票名称",
+        "is_new": "是否仍为最新有效成分：Y 是、N 否",
+        "src_version": "申万分类版本，例如 SW2021",
         **_SOURCE,
     },
 }

@@ -136,6 +136,7 @@ class SqlMarketRepository:
             DailyPrice.high_price_cny * factor,
             DailyPrice.low_price_cny * factor,
             DailyPrice.close_price_cny * factor,
+            DailyPrice.volume_shares,
         ).join(
             AdjustmentFactor,
             (AdjustmentFactor.ts_code == DailyPrice.ts_code) & (AdjustmentFactor.trade_date == DailyPrice.trade_date),

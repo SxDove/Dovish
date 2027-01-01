@@ -10,6 +10,7 @@ from sqlalchemy import update
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.data_sources.tushare.financial import TushareFinancialSource, latest_completed_report_period
+from app.data_sources.tushare.industry import TushareIndustrySource
 from app.data_sources.tushare.market import TushareMarketSource
 from app.data_sources.tushare.metadata import MetadataBatch, TushareMetadataSource
 from app.data_sources.tushare.normalization import fetched_now
@@ -18,6 +19,7 @@ from app.models.metadata import IngestionRun
 from app.repositories._upsert import UpsertResult
 from app.repositories.financial_reader import SqlFinancialRepository
 from app.repositories.financial_writer import SqlFinancialWriter
+from app.repositories.industry_writer import SqlIndustryWriter
 from app.repositories.market_reader import SqlMarketRepository
 from app.repositories.market_writer import SqlMarketWriter
 from app.repositories.metadata_reader import SqlMetadataRepository
@@ -217,6 +219,44 @@ class EtfIngestionService(IngestionService):
             status = "partial" if failed else "success"
             finished_at = self._finish_run(run_id, status, fetched, written, "\n".join(errors[:20]) or None)
             return IngestionOutcome(run_id, "etf_daily", fetched, written, chunks, finished_at, status, failed)
+        except Exception as exc:
+            self._finish_run(run_id, "failed", fetched, written, f"{type(exc).__name__}: {exc}")
+            raise
+
+
+class IndustryIngestionService(IngestionService):
+    """Sync Shenwan 2021 L1 taxonomy and full current/historical membership intervals."""
+
+    def __init__(self, source: TushareIndustrySource | None = None, session_factory=SessionLocal):
+        super().__init__(session_factory)
+        self.source = source or TushareIndustrySource()
+
+    def sync_all(self, src_version: str = "SW2021") -> IngestionOutcome:
+        run_id = self._start_run("industry", {"src_version": src_version, "level": "L1", "include_history": True})
+        fetched = written = chunks = failed = 0
+        errors: list[str] = []
+        try:
+            classifications = self.source.fetch_l1_classifications(src_version)
+            with self.session_factory.begin() as session:
+                result = SqlIndustryWriter(session).upsert_classifications(classifications)
+            fetched += len(classifications)
+            written += result.written
+            chunks += result.chunks
+            for l1_code in (row["index_code"] for row in classifications):
+                for is_new in ("Y", "N"):
+                    try:
+                        members = self.source.fetch_l1_members(l1_code, is_new=is_new, src_version=src_version)
+                        with self.session_factory.begin() as session:
+                            result = SqlIndustryWriter(session).upsert_members(members)
+                        fetched += len(members)
+                        written += result.written
+                        chunks += result.chunks
+                    except Exception as exc:
+                        failed += 1
+                        errors.append(f"{l1_code}/{is_new}: {type(exc).__name__}: {str(exc)[:300]}")
+            status = "partial" if failed else "success"
+            finished_at = self._finish_run(run_id, status, fetched, written, "\n".join(errors[:20]) or None)
+            return IngestionOutcome(run_id, "industry", fetched, written, chunks, finished_at, status, failed)
         except Exception as exc:
             self._finish_run(run_id, "failed", fetched, written, f"{type(exc).__name__}: {exc}")
             raise

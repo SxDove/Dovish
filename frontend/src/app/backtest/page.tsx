@@ -8,6 +8,7 @@ const ReactECharts = dynamic(() => import("echarts-for-react"), { ssr: false });
 const API = getApiUrl();
 
 type StockScope = "" | "per_industry" | "across_selected";
+type BacktestMode = "code" | "template";
 
 interface BacktestForm {
   n: number;
@@ -38,9 +39,9 @@ interface Metrics {
   worst_week_return_pct: number | null;
   weekly_observations: number;
   trade_count: number;
-  rebalance_count: number;
-  turnover_total_pct: number;
-  average_rebalance_turnover_pct: number | null;
+  rebalance_count?: number;
+  turnover_total_pct?: number;
+  average_rebalance_turnover_pct?: number | null;
   excess_cumulative_return_pct: number | null;
   benchmark: Metrics | null;
 }
@@ -56,8 +57,8 @@ interface EquityPoint {
 interface TradeRow {
   date: string;
   ts_code: string;
-  name: string;
-  industry: string;
+  name?: string;
+  industry?: string;
   side: "BUY" | "SELL";
   price: number;
   quantity: number;
@@ -100,13 +101,14 @@ interface BacktestResult {
   data_end: string;
   backtest_start: string;
   backtest_end: string;
-  rebalance_count: number;
+  rebalance_count?: number;
   metrics: Metrics;
   equity_curve: EquityPoint[];
   trades: TradeRow[];
   rebalances: RebalanceRow[];
   open_positions: OpenPosition[];
   assumptions: string[];
+  logs?: string[];
 }
 
 const DEFAULT_FORM: BacktestForm = {
@@ -122,6 +124,32 @@ const DEFAULT_FORM: BacktestForm = {
   slippage_bps: 5,
   risk_free_rate: 0,
 };
+
+const DEFAULT_CODE = `def initialize(context):
+    # 可自由修改股票池、因子、调仓周期与买卖条件
+    g.pool = ["600519.SH", "000858.SZ", "601318.SH", "600036.SH", "000333.SZ"]
+    g.hold_num = 2
+    run_weekly(rebalance, weekday=1, time="open")
+
+
+def rebalance(context):
+    scores = []
+    for code in g.pool:
+        hist = attribute_history(code, 20, ["close"])
+        if len(hist) < 20:
+            continue
+        ret = hist["close"].iloc[-1] / hist["close"].iloc[0] - 1
+        scores.append((ret, code))
+    scores.sort(reverse=True)
+    targets = [code for _, code in scores[:g.hold_num]]
+    for code in list(context.portfolio.positions):
+        if code not in targets:
+            order_target_value(code, 0)
+    if targets:
+        target_value = context.portfolio.total_value / len(targets)
+        for code in targets:
+            order_target_value(code, target_value)
+`;
 
 const fmt = (value: number | null | undefined, digits = 2, suffix = "") => value == null ? "—" : `${value.toFixed(digits)}${suffix}`;
 const fmtMoney = (value: number | null | undefined) => value == null ? "—" : `¥${value.toLocaleString("zh-CN", { maximumFractionDigits: 0 })}`;
@@ -187,6 +215,8 @@ function drawdownChartOption(result: BacktestResult) {
 }
 
 export default function BacktestPage() {
+  const [mode, setMode] = useState<BacktestMode>("code");
+  const [code, setCode] = useState(DEFAULT_CODE);
   const [form, setForm] = useState<BacktestForm>(DEFAULT_FORM);
   const [result, setResult] = useState<BacktestResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -197,7 +227,7 @@ export default function BacktestPage() {
   };
 
   const run = async () => {
-    if (!form.stock_scope) {
+    if (mode === "template" && !form.stock_scope) {
       setError("必须先确认 p 的口径：每个行业各选 p 只，还是入选行业合计选 p 只");
       return;
     }
@@ -208,14 +238,18 @@ export default function BacktestPage() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`${API}/api/v1/backtests/runs`, {
+      const url = mode === "code" ? `${API}/api/v1/backtests/script-runs` : `${API}/api/v1/backtests/runs`;
+      const payload = mode === "code"
+        ? { code, start_date: form.start_date, end_date: form.end_date, initial_capital: form.initial_capital, commission_bps: form.commission_bps, stamp_duty_sell_bps: form.stamp_duty_sell_bps, slippage_bps: form.slippage_bps, risk_free_rate: form.risk_free_rate, benchmark_code: "932535.CSI" }
+        : { ...form, strategy: "industry_drop_reversal", benchmark_code: "932535.CSI", exclude_st: true };
+      const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, strategy: "industry_drop_reversal", benchmark_code: "932535.CSI", exclude_st: true }),
+        body: JSON.stringify(payload),
       });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : `HTTP ${response.status}`);
-      setResult(payload as BacktestResult);
+      const data = await response.json();
+      if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : `HTTP ${response.status}`);
+      setResult(data as BacktestResult);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "回测失败");
     } finally {
@@ -226,9 +260,11 @@ export default function BacktestPage() {
   const exportSummary = () => {
     if (!result) return;
     const m = result.metrics;
+    const request = result.request;
+    const isScript = result.strategy === "custom_script";
     downloadCsv(`backtest-summary-${result.backtest_end}.csv`, [
       ["策略", "n", "m", "p", "选股口径", "开始", "结束", "累计收益%", "年化收益%", "年化波动%", "最大回撤%", "夏普", "Sortino", "Calmar", "周胜率%", "最差单周%", "超额收益%", "交易笔数", "总换手%"],
-      [result.strategy, result.request.n, result.request.m, result.request.p, result.request.stock_scope, result.backtest_start, result.backtest_end, m.cumulative_return_pct, m.annualized_return_pct, m.annualized_volatility_pct, m.max_drawdown_pct, m.sharpe_ratio, m.sortino_ratio, m.calmar_ratio, m.weekly_win_rate_pct, m.worst_week_return_pct, m.excess_cumulative_return_pct, m.trade_count, m.turnover_total_pct],
+      [result.strategy, isScript ? "" : request.n, isScript ? "" : request.m, isScript ? "" : request.p, isScript ? "自定义策略代码" : request.stock_scope, result.backtest_start, result.backtest_end, m.cumulative_return_pct, m.annualized_return_pct, m.annualized_volatility_pct, m.max_drawdown_pct, m.sharpe_ratio, m.sortino_ratio, m.calmar_ratio, m.weekly_win_rate_pct, m.worst_week_return_pct, m.excess_cumulative_return_pct, m.trade_count, m.turnover_total_pct ?? ""],
     ]);
   };
 
@@ -236,7 +272,7 @@ export default function BacktestPage() {
     if (!result) return;
     downloadCsv(`backtest-trades-${result.backtest_end}.csv`, [
       ["日期", "代码", "名称", "行业", "方向", "复权价格", "份额", "金额", "费用", "原因"],
-      ...result.trades.map(item => [item.date, item.ts_code, item.name, item.industry, item.side === "BUY" ? "买入" : "卖出", item.price, item.quantity, item.amount, item.cost, item.reason]),
+      ...result.trades.map(item => [item.date, item.ts_code, item.name || item.ts_code, item.industry || "", item.side === "BUY" ? "买入" : "卖出", item.price, item.quantity, item.amount, item.cost, item.reason]),
     ]);
   };
 
@@ -246,18 +282,59 @@ export default function BacktestPage() {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <div className="text-[10px] font-bold tracking-[0.28em] text-amber-200/70">BACKTEST RESEARCH LAB</div>
-            <h1 className="mt-2 text-2xl font-bold">🧪 回测研究</h1>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-amber-50/70">行业跌幅反转策略 · 复权总回报 · 周度信号 · 次日开盘调仓。回测由确定性引擎执行，模型只负责以后解析和汇报。</p>
+            <h1 className="mt-2 text-2xl font-bold">🧪 回测研究实验室</h1>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-amber-50/70">聚宽式日频事件驱动：自由编写 initialize / run_weekly / order_target_value 策略代码；行情、申万行业、组合与指标由确定性引擎提供。</p>
           </div>
-          <span className="w-fit rounded-full border border-amber-200/20 bg-amber-300/10 px-3 py-1 text-xs text-amber-100">单组引擎 v1</span>
+          <span className="w-fit rounded-full border border-amber-200/20 bg-amber-300/10 px-3 py-1 text-xs text-amber-100">自研日频引擎 v1</span>
         </div>
       </section>
 
       <section className="rounded-2xl border border-border bg-white/90 p-5 shadow-sm">
-        <div className="mb-4 flex items-center justify-between">
-          <div><h2 className="text-sm font-bold">参数配置</h2><p className="mt-1 text-xs text-accent-light">行业分类复用 CANSLIM G：当前 Tushare stock_basic.industry 快照，行业内等权。</p></div>
-          <span className="rounded-full bg-stone-100 px-2.5 py-1 text-[11px] text-stone-600">A 股全市场 · 剔除 ST</span>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="text-sm font-bold">策略工作台</h2><p className="mt-1 text-xs text-accent-light">自由策略代码是主模式；行业跌幅反转保留为内置模板，行业分类统一为申万 2021 一级历史成分。</p></div>
+          <div className="flex rounded-xl border border-border bg-stone-100 p-1 text-xs">
+            <button type="button" onClick={() => setMode("code")} className={`rounded-lg px-3 py-1.5 font-medium ${mode === "code" ? "bg-white text-foreground shadow-sm" : "text-accent-light"}`}>自由策略代码</button>
+            <button type="button" onClick={() => setMode("template")} className={`rounded-lg px-3 py-1.5 font-medium ${mode === "template" ? "bg-white text-foreground shadow-sm" : "text-accent-light"}`}>行业跌幅模板</button>
+          </div>
         </div>
+        {mode === "code" ? (
+          <div className="space-y-4">
+            <div className="grid gap-4 xl:grid-cols-[1.45fr_0.55fr]">
+              <div>
+                <div className="mb-2 flex items-center justify-between text-xs"><span className="font-semibold text-foreground">Python 策略代码</span><span className="font-mono text-[10px] text-accent-light">Dovish Strategy API · 日频</span></div>
+                <textarea value={code} onChange={e => setCode(e.target.value)} disabled={loading} spellCheck={false} className="h-[390px] w-full resize-y rounded-xl border border-stone-700 bg-[#1c1917] p-4 font-mono text-[12px] leading-5 text-stone-100 outline-none ring-amber-500/30 focus:ring-2 disabled:opacity-60" />
+              </div>
+              <div className="rounded-xl border border-border bg-stone-50 p-4 text-xs leading-5 text-accent-light">
+                <h3 className="font-bold text-foreground">可用策略 API</h3>
+                <div className="mt-3 space-y-2.5">
+                  <p><code className="text-amber-700">initialize(context)</code><br />初始化并注册调仓函数。</p>
+                  <p><code className="text-amber-700">run_weekly(func, weekday, time)</code><br />weekday 1~5 对应周一至周五；time 支持 open/close。</p>
+                  <p><code className="text-amber-700">run_daily(func, time)</code><br />每个交易日执行一次。</p>
+                  <p><code className="text-amber-700">attribute_history(code, count, fields)</code><br />返回复权行情 DataFrame，fields 支持 open/high/low/close/volume。</p>
+                  <p><code className="text-amber-700">get_industry_name / get_industry_stocks</code><br />查询信号日申万一级行业及成分股票。</p>
+                  <p><code className="text-amber-700">order / order_value / order_target_value</code><br />立即按当前回调时点的复权价成交。</p>
+                  <p><code className="text-amber-700">context.portfolio</code><br />可用 available_cash、total_value、positions；g 为全局状态，log.info 输出日志。</p>
+                </div>
+                <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-900">沙箱限制：暂不允许 import、while、class、文件/网络/动态执行。后续会迁入隔离 worker。</div>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
+              <label className="block text-xs text-accent-light">回测开始<input type="date" value={form.start_date} onChange={e => setForm(prev => ({ ...prev, start_date: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-border bg-background px-2 py-2.5 text-sm outline-none" /></label>
+              <label className="block text-xs text-accent-light">回测结束<input type="date" value={form.end_date} onChange={e => setForm(prev => ({ ...prev, end_date: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-border bg-background px-2 py-2.5 text-sm outline-none" /></label>
+              <label className="block text-xs text-accent-light">初始资金<input type="number" value={form.initial_capital} onChange={e => updateNumber("initial_capital", e.target.value)} className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2.5 font-mono text-sm outline-none" /></label>
+              <label className="block text-xs text-accent-light">佣金 bps<input type="number" value={form.commission_bps} onChange={e => updateNumber("commission_bps", e.target.value)} className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2.5 font-mono text-sm outline-none" /></label>
+              <label className="block text-xs text-accent-light">卖出印花税 bps<input type="number" value={form.stamp_duty_sell_bps} onChange={e => updateNumber("stamp_duty_sell_bps", e.target.value)} className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2.5 font-mono text-sm outline-none" /></label>
+              <label className="block text-xs text-accent-light">滑点 bps<input type="number" value={form.slippage_bps} onChange={e => updateNumber("slippage_bps", e.target.value)} className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2.5 font-mono text-sm outline-none" /></label>
+              <label className="block text-xs text-accent-light">无风险利率<input type="number" step="0.001" value={form.risk_free_rate} onChange={e => updateNumber("risk_free_rate", e.target.value)} className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2.5 font-mono text-sm outline-none" /></label>
+              <div className="flex items-end"><button type="button" onClick={() => setCode(DEFAULT_CODE)} disabled={loading} className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-xs text-accent-light hover:bg-surface-hover disabled:opacity-40">恢复示例代码</button></div>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" onClick={() => { void run(); }} disabled={loading || !code.trim()} className="rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-40">{loading ? "⏳ 策略运行中…" : "▶ 运行策略回测"}</button>
+              <button type="button" onClick={() => { setForm(DEFAULT_FORM); setCode(DEFAULT_CODE); setResult(null); setError(""); }} disabled={loading} className="rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-accent-light hover:bg-surface-hover disabled:opacity-40">重置</button>
+              <span className="text-[11px] text-accent-light">由自研日频事件循环逐交易日执行；首版按需读取行情，扫描全市场时会比固定模板慢。</span>
+            </div>
+          </div>
+        ) : (
         <fieldset disabled={loading} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
             {([['n', '观察窗口 n', '交易日', 5, 250], ['m', '最差行业数 m', '个行业', 1, 100], ['p', '选股数 p', '只', 1, 50]] as const).map(([key, label, unit, min, max]) => (
@@ -299,10 +376,11 @@ export default function BacktestPage() {
             <span className="text-[11px] text-accent-light">单组同步计算通常需要数十秒；参数网格和异步任务将在下一阶段加入。</span>
           </div>
         </fieldset>
+        )}
         {error && <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">❌ {error}</div>}
       </section>
 
-      {loading && <section className="rounded-2xl border border-sky-200 bg-sky-50 p-5 text-sm text-sky-800"><div className="flex items-center gap-3"><span className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-sky-500 border-t-transparent" /><div><b>正在执行确定性回测</b><p className="mt-1 text-xs text-sky-700/80">读取复权行情 → 计算 60 日行业等权收益 → 筛选最差行业和个股 → 模拟每周调仓、费用与净值。</p></div></div></section>}
+      {loading && <section className="rounded-2xl border border-sky-200 bg-sky-50 p-5 text-sm text-sky-800"><div className="flex items-center gap-3"><span className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-sky-500 border-t-transparent" /><div><b>{mode === "code" ? "正在执行自研策略事件循环" : "正在执行确定性模板回测"}</b><p className="mt-1 text-xs text-sky-700/80">{mode === "code" ? "initialize → 逐交易日回调 → 行情 API → 策略下单 → 费用与净值。策略首次请求某只股票时按需读取复权行情。" : "读取复权行情 → 计算行业等权收益 → 筛选申万一级行业和个股 → 模拟每周调仓、费用与净值。"}</p></div></div></section>}
 
       {result && (
         <>
@@ -318,8 +396,8 @@ export default function BacktestPage() {
           </section>
 
           <section className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-white/80 px-4 py-3 text-xs text-accent-light">
-            <span className="font-medium text-foreground">n={String(result.request.n)} · m={String(result.request.m)} · p={String(result.request.p)} · {result.request.stock_scope === "per_industry" ? "每行业各 p 只" : "入选行业合计 p 只"}</span>
-            <span>·</span><span>{result.backtest_start} → {result.backtest_end}</span><span>·</span><span>{result.rebalance_count} 次调仓 / {result.metrics.trade_count} 笔交易</span>
+            <span className="font-medium text-foreground">{result.strategy === "custom_script" ? "自定义策略代码 · 自研日频事件驱动" : `n=${String(result.request.n)} · m=${String(result.request.m)} · p=${String(result.request.p)} · ${result.request.stock_scope === "per_industry" ? "每行业各 p 只" : "入选行业合计 p 只"}`}</span>
+            <span>·</span><span>{result.backtest_start} → {result.backtest_end}</span><span>·</span><span>{result.strategy === "custom_script" ? `${result.equity_curve.length} 个交易日` : `${result.rebalance_count} 次调仓`} / {result.metrics.trade_count} 笔交易</span>
             <span className="ml-auto flex gap-2"><button onClick={exportSummary} className="rounded-lg border border-border bg-surface px-3 py-1.5 hover:bg-surface-hover">⬇ 汇总 CSV</button><button onClick={exportTrades} className="rounded-lg border border-border bg-surface px-3 py-1.5 hover:bg-surface-hover">⬇ 交易 CSV</button></span>
           </section>
 
@@ -333,22 +411,24 @@ export default function BacktestPage() {
               {[
                 ["年化波动率", fmt(result.metrics.annualized_volatility_pct, 2, "%")], ["周胜率", fmt(result.metrics.weekly_win_rate_pct, 2, "%")], ["最差单周", fmt(result.metrics.worst_week_return_pct, 2, "%")], ["最好单周", fmt(result.metrics.best_week_return_pct, 2, "%")], ["相对累计超额", fmt(result.metrics.excess_cumulative_return_pct, 2, "%")], ["平均每次调仓换手", fmt(result.metrics.average_rebalance_turnover_pct, 1, "%")], ["总换手", fmt(result.metrics.turnover_total_pct, 1, "%")], ["基准累计收益", fmt(result.metrics.benchmark?.cumulative_return_pct, 2, "%")], ["基准最大回撤", fmt(result.metrics.benchmark?.max_drawdown_pct, 2, "%")], ["基准夏普", fmt(result.metrics.benchmark?.sharpe_ratio, 3)], ["最终权益", fmtMoney(result.equity_curve.at(-1)?.equity)], ["期末现金", fmtMoney(result.equity_curve.at(-1)?.cash)],
               ].map(([label, value]) => <div key={label} className="flex items-center justify-between border-b border-border/60 pb-2 text-xs last:border-0"><span className="text-accent-light">{label}</span><span className="font-mono font-semibold text-foreground">{value}</span></div>)}
-              <div className="rounded-xl bg-amber-50 p-3 text-[11px] leading-5 text-amber-900"><b>口径提示</b><p className="mt-1">行业分类为当前 Tushare 快照回填历史，存在分类漂移；使用后复权价格单位分数份额，暂未模拟整手及涨跌停成交限制。</p></div>
+              <div className="rounded-xl bg-amber-50 p-3 text-[11px] leading-5 text-amber-900"><b>口径提示</b><p className="mt-1">行业采用申万2021一级历史成分，按信号日 in_date/out_date 还原；使用后复权价格单位分数份额，暂未模拟整手及涨跌停成交限制。</p></div>
             </div>
           </section>
 
-          <section className="overflow-hidden rounded-2xl border border-border bg-white/90 shadow-sm">
+          {result.rebalances.length > 0 && <section className="overflow-hidden rounded-2xl border border-border bg-white/90 shadow-sm">
             <div className="flex items-center justify-between border-b border-border/70 px-4 py-3"><h2 className="text-sm font-bold">🔁 周度调仓记录</h2><span className="text-[11px] text-accent-light">信号日收盘计算 → 次一交易日开盘执行</span></div>
             <div className="max-h-80 overflow-auto"><table className="w-full min-w-[900px] text-left text-xs"><thead className="sticky top-0 bg-stone-50 text-[11px] text-accent-light"><tr><th className="px-4 py-2.5">信号日</th><th className="px-3 py-2.5">执行日</th><th className="px-3 py-2.5">最差行业</th><th className="px-3 py-2.5">入选股票</th><th className="px-3 py-2.5 text-right">可投资金</th><th className="px-4 py-2.5">停牌冻结</th></tr></thead><tbody className="divide-y divide-border/60">{result.rebalances.map(item => <tr key={item.execution_date} className="hover:bg-stone-50/60"><td className="px-4 py-2.5 font-mono text-[11px]">{item.signal_date}</td><td className="px-3 py-2.5 font-mono text-[11px] font-semibold">{item.execution_date}</td><td className="px-3 py-2.5">{item.selected_industries.map(ind => <span key={ind.name} className="mr-1 inline-block rounded bg-rose-50 px-1.5 py-0.5 text-[10px] text-rose-700">{ind.name} {ind.return_pct.toFixed(1)}%</span>)}</td><td className="px-3 py-2.5 font-mono text-[10px]">{item.selected_codes.map(code => code.split(".")[0]).join(" · ")}</td><td className="px-3 py-2.5 text-right font-mono text-[11px]">{fmtMoney(item.investable_value)}</td><td className="px-4 py-2.5 text-[10px] text-accent-light">{item.frozen_codes.join(", ") || "—"}</td></tr>)}</tbody></table></div>
-          </section>
+          </section>}
+
+          {result.logs && result.logs.length > 0 && <section className="overflow-hidden rounded-2xl border border-border bg-[#1c1917] shadow-sm"><div className="flex items-center justify-between border-b border-stone-700 px-4 py-3 text-stone-200"><h2 className="text-sm font-bold">📝 策略运行日志</h2><span className="text-[11px] text-stone-400">最近 {result.logs.length} 条</span></div><pre className="max-h-64 overflow-auto whitespace-pre-wrap px-4 py-3 font-mono text-[11px] leading-5 text-stone-300">{result.logs.join("\n")}</pre></section>}
 
           <section className="overflow-hidden rounded-2xl border border-border bg-white/90 shadow-sm">
             <div className="flex items-center justify-between border-b border-border/70 px-4 py-3"><h2 className="text-sm font-bold">🧾 交易明细</h2><span className="text-[11px] text-accent-light">共 {result.trades.length} 笔 · 复权价格单位</span></div>
-            <div className="max-h-[460px] overflow-auto"><table className="w-full min-w-[900px] text-left text-xs"><thead className="sticky top-0 bg-stone-50 text-[11px] text-accent-light"><tr><th className="px-4 py-2.5">日期</th><th className="px-3 py-2.5">股票</th><th className="px-3 py-2.5">行业</th><th className="px-3 py-2.5">方向</th><th className="px-3 py-2.5 text-right">价格</th><th className="px-3 py-2.5 text-right">份额</th><th className="px-3 py-2.5 text-right">金额</th><th className="px-4 py-2.5 text-right">费用</th></tr></thead><tbody className="divide-y divide-border/60">{result.trades.map((item, i) => <tr key={`${item.date}-${item.ts_code}-${item.side}-${i}`} className="hover:bg-stone-50/60"><td className="px-4 py-2 font-mono text-[11px]">{item.date}</td><td className="px-3 py-2"><b>{item.name}</b> <span className="font-mono text-[10px] text-accent-light">{item.ts_code}</span></td><td className="px-3 py-2 text-[11px] text-accent-light">{item.industry}</td><td className="px-3 py-2"><span className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${item.side === "BUY" ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-700"}`}>{item.side === "BUY" ? "买入" : "卖出"}</span></td><td className="px-3 py-2 text-right font-mono">{item.price.toFixed(4)}</td><td className="px-3 py-2 text-right font-mono text-[11px]">{item.quantity.toFixed(2)}</td><td className="px-3 py-2 text-right font-mono">{fmtMoney(item.amount)}</td><td className="px-4 py-2 text-right font-mono text-[11px]">{fmtMoney(item.cost)}</td></tr>)}</tbody></table></div>
+            <div className="max-h-[460px] overflow-auto"><table className="w-full min-w-[900px] text-left text-xs"><thead className="sticky top-0 bg-stone-50 text-[11px] text-accent-light"><tr><th className="px-4 py-2.5">日期</th><th className="px-3 py-2.5">股票</th><th className="px-3 py-2.5">行业</th><th className="px-3 py-2.5">方向</th><th className="px-3 py-2.5 text-right">价格</th><th className="px-3 py-2.5 text-right">份额</th><th className="px-3 py-2.5 text-right">金额</th><th className="px-4 py-2.5 text-right">费用</th></tr></thead><tbody className="divide-y divide-border/60">{result.trades.map((item, i) => <tr key={`${item.date}-${item.ts_code}-${item.side}-${i}`} className="hover:bg-stone-50/60"><td className="px-4 py-2 font-mono text-[11px]">{item.date}</td><td className="px-3 py-2"><b>{item.name || item.ts_code}</b> <span className="font-mono text-[10px] text-accent-light">{item.ts_code}</span></td><td className="px-3 py-2 text-[11px] text-accent-light">{item.industry || "—"}</td><td className="px-3 py-2"><span className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${item.side === "BUY" ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-700"}`}>{item.side === "BUY" ? "买入" : "卖出"}</span></td><td className="px-3 py-2 text-right font-mono">{item.price.toFixed(4)}</td><td className="px-3 py-2 text-right font-mono text-[11px]">{item.quantity.toFixed(2)}</td><td className="px-3 py-2 text-right font-mono">{fmtMoney(item.amount)}</td><td className="px-4 py-2 text-right font-mono text-[11px]">{fmtMoney(item.cost)}</td></tr>)}</tbody></table></div>
           </section>
 
           <section className="grid gap-4 lg:grid-cols-2">
-            <div className="rounded-2xl border border-border bg-white/90 p-4 shadow-sm"><h2 className="text-sm font-bold">📦 期末持仓（{result.open_positions.length}）</h2><div className="mt-3 overflow-hidden rounded-xl border border-border/70"><table className="w-full text-left text-xs"><thead className="bg-stone-50 text-[11px] text-accent-light"><tr><th className="px-3 py-2">股票</th><th className="px-3 py-2">行业</th><th className="px-3 py-2 text-right">复权份额</th><th className="px-3 py-2 text-right">最新标记价</th></tr></thead><tbody className="divide-y divide-border/60">{result.open_positions.map(item => <tr key={item.ts_code}><td className="px-3 py-2"><b>{item.name}</b> <span className="font-mono text-[10px] text-accent-light">{item.ts_code}</span></td><td className="px-3 py-2 text-[11px] text-accent-light">{item.industry}</td><td className="px-3 py-2 text-right font-mono text-[11px]">{item.units.toFixed(2)}</td><td className="px-3 py-2 text-right font-mono text-[11px]">{item.last_mark.toFixed(4)}</td></tr>)}</tbody></table></div></div>
+            <div className="rounded-2xl border border-border bg-white/90 p-4 shadow-sm"><h2 className="text-sm font-bold">📦 期末持仓（{result.open_positions.length}）</h2><div className="mt-3 overflow-hidden rounded-xl border border-border/70"><table className="w-full text-left text-xs"><thead className="bg-stone-50 text-[11px] text-accent-light"><tr><th className="px-3 py-2">股票</th><th className="px-3 py-2">行业</th><th className="px-3 py-2 text-right">复权份额</th><th className="px-3 py-2 text-right">最新标记价</th></tr></thead><tbody className="divide-y divide-border/60">{result.open_positions.map(item => <tr key={item.ts_code}><td className="px-3 py-2"><b>{item.name || item.ts_code}</b> <span className="font-mono text-[10px] text-accent-light">{item.ts_code}</span></td><td className="px-3 py-2 text-[11px] text-accent-light">{item.industry || "—"}</td><td className="px-3 py-2 text-right font-mono text-[11px]">{item.units.toFixed(2)}</td><td className="px-3 py-2 text-right font-mono text-[11px]">{item.last_mark.toFixed(4)}</td></tr>)}</tbody></table></div></div>
             <div className="rounded-2xl border border-border bg-white/90 p-4 shadow-sm"><h2 className="text-sm font-bold">📋 引擎假设与边界</h2><ul className="mt-3 space-y-2 text-xs leading-5 text-accent-light">{result.assumptions.map(item => <li key={item} className="flex gap-2"><span className="text-amber-500">•</span><span>{item}</span></li>)}</ul></div>
           </section>
         </>

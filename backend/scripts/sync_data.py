@@ -22,13 +22,14 @@ sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.db.session import SessionLocal  # noqa: E402
 from app.repositories.financial_reader import SqlFinancialRepository  # noqa: E402
+from app.repositories.industry_reader import SqlIndustryRepository  # noqa: E402
 from app.repositories.market_reader import SqlMarketRepository  # noqa: E402
 from app.repositories.metadata_reader import SqlMetadataRepository  # noqa: E402
 from app.services.ingestion import (  # noqa: E402
-    EQUAL_WEIGHT_INDEX_CODE, FINANCIAL_DATASETS, MARKET_DATASETS, EtfIngestionService, FinancialIngestionService, MarketIngestionService, MetadataIngestionService,
+    EQUAL_WEIGHT_INDEX_CODE, FINANCIAL_DATASETS, MARKET_DATASETS, EtfIngestionService, FinancialIngestionService, IndustryIngestionService, MarketIngestionService, MetadataIngestionService,
 )
 
-_GROUPS = {"metadata": ("instruments", "trade_calendar"), "market": MARKET_DATASETS, "benchmark": ("index_daily",), "etf": ("etf_daily",), "financial": FINANCIAL_DATASETS}
+_GROUPS = {"metadata": ("instruments", "trade_calendar"), "industry": ("industry",), "market": MARKET_DATASETS, "benchmark": ("index_daily",), "etf": ("etf_daily",), "financial": FINANCIAL_DATASETS}
 
 
 def parse_date(value: str) -> date:
@@ -80,6 +81,9 @@ def print_summary() -> None:
         print("etf_daily_rows:", market.count_rows("etf_daily"))
         for dataset in FINANCIAL_DATASETS:
             print(f"{dataset}_rows:", financial.count_rows(dataset))
+        industry = SqlIndustryRepository(session)
+        print("industry_classification_rows:", industry.count_classifications())
+        print("industry_member_history_rows:", industry.count_members())
 
 
 def main() -> int:
@@ -105,10 +109,10 @@ def main() -> int:
     requested: list[str] = []
     for token in (item.strip() for item in args.datasets.split(",") if item.strip()):
         if token == "all":
-            requested.extend(["instruments", "trade_calendar", *MARKET_DATASETS, "index_daily", "etf_daily", *FINANCIAL_DATASETS])
+            requested.extend(["instruments", "trade_calendar", "industry", *MARKET_DATASETS, "index_daily", "etf_daily", *FINANCIAL_DATASETS])
         elif token in _GROUPS:
             requested.extend(_GROUPS[token])
-        elif token in ("instruments", "trade_calendar", *MARKET_DATASETS, "index_daily", "etf_daily", *FINANCIAL_DATASETS):
+        elif token in ("instruments", "trade_calendar", "industry", *MARKET_DATASETS, "index_daily", "etf_daily", *FINANCIAL_DATASETS):
             requested.append(token)
         else:
             parser.error(f"unsupported dataset: {token}")
@@ -130,6 +134,11 @@ def main() -> int:
         calendar_end = max(date(today.year + 1, 12, 31), date(args.end.year + 1, 12, 31))
         outcome = metadata_service.sync_trade_calendar(calendar_start, calendar_end, ["SSE"])
         print(f"trade_calendar: fetched={outcome.rows_fetched} written={outcome.rows_written} chunks={outcome.chunks} run_id={outcome.run_id}")
+
+    if "industry" in requested:
+        outcome = IndustryIngestionService().sync_all("SW2021")
+        print(f"industry: status={outcome.status} fetched={outcome.rows_fetched} written={outcome.rows_written} failed={outcome.failed_partitions} run_id={outcome.run_id}")
+        partial = partial or outcome.status != "success"
 
     market_service = MarketIngestionService()
     market_requested = [item for item in requested if item in MARKET_DATASETS]
