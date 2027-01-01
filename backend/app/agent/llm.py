@@ -19,13 +19,18 @@ class DeepSeekChatClient:
         self.base_url = settings.deepseek_base_url
         self.model = settings.deepseek_model
 
-    def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> dict[str, Any]:
+    def complete(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
+        *, response_format: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         if not self.api_key:
             raise AgentLLMError("DEEPSEEK_API_KEY 未配置，无法启动模型推理")
         payload: dict[str, Any] = {"model": self.model, "messages": messages, "temperature": 0.1, "max_tokens": 4096}
         if tools:
             payload["tools"] = tools
             payload["tool_choice"] = "auto"
+        if response_format:
+            payload["response_format"] = response_format
         try:
             response = requests.post(
                 self.base_url + "/chat/completions",

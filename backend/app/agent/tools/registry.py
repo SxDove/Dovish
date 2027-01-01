@@ -6,6 +6,7 @@ from typing import Any
 from app.agent.contracts import ToolResult, ToolSpec
 from app.agent.tools.base import AgentTool, AgentToolContext, AgentToolError
 from app.agent.tools.market import build_market_tools
+from app.agent.tools.research import build_research_tools
 
 
 class ToolRegistry:
@@ -30,5 +31,7 @@ class ToolRegistry:
 def build_default_registry() -> ToolRegistry:
     registry = ToolRegistry()
     for tool in build_market_tools():
+        registry.register(tool)
+    for tool in build_research_tools():
         registry.register(tool)
     return registry

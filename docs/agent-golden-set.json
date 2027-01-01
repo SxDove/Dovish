@@ -1,0 +1,607 @@
+{
+  "generated_at": "2027-01-01T16:08:48.007454+00:00",
+  "mode": "validate_only",
+  "count": 50,
+  "categories": [
+    "backtest",
+    "canslim",
+    "clarification",
+    "etf",
+    "financial",
+    "industry",
+    "instrument",
+    "news",
+    "price",
+    "smallcap",
+    "trend"
+  ],
+  "cases": [
+    {
+      "id": "p01",
+      "category": "price",
+      "question": "600519.SH 在 2026-12-30 的收盘价和涨跌幅是多少？",
+      "expected_tools": [
+        "get_market_prices"
+      ],
+      "expect_clarification": false,
+      "expected_facts": [
+        {
+          "kind": "number",
+          "value": 1568.0,
+          "tolerance": 0.01
+        },
+        {
+          "kind": "number",
+          "value": 2.3499,
+          "tolerance": 0.02
+        }
+      ]
+    },
+    {
+      "id": "p02",
+      "category": "price",
+      "question": "贵州茅台 2026-12-29 的收盘价是多少？",
+      "expected_tools": [
+        "get_market_prices"
+      ],
+      "expect_clarification": false,
+      "expected_facts": [
+        {
+          "kind": "number",
+          "value": 1532.0,
+          "tolerance": 0.01
+        }
+      ]
+    },
+    {
+      "id": "p03",
+      "category": "price",
+      "question": "查询 000001.SZ 在 2026-12-30 的前复权收盘价。",
+      "expected_tools": [
+        "get_market_prices"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "p04",
+      "category": "price",
+      "question": "查询 000001.SZ 在 2026-12-30 的后复权收盘价。",
+      "expected_tools": [
+        "get_market_prices"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "p05",
+      "category": "price",
+      "question": "查询 600000.SH 在 2026-12-30 的成交量，单位股。",
+      "expected_tools": [
+        "get_market_prices"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "p06",
+      "category": "price",
+      "question": "查询 600036.SH 在 2026-12-30 的当日最高价和最低价。",
+      "expected_tools": [
+        "get_market_prices"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "p07",
+      "category": "price",
+      "question": "查询 601318.SH 在 2026-12-30 的开盘价。",
+      "expected_tools": [
+        "get_market_prices"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "p08",
+      "category": "price",
+      "question": "查询 000333.SZ 在 2026-12-30 的不复权收盘价。",
+      "expected_tools": [
+        "get_market_prices"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "p09",
+      "category": "price",
+      "question": "查询 600519.SH 从 2026-12-01 到 2026-12-30 的日线行情。",
+      "expected_tools": [
+        "get_market_prices"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "p10",
+      "category": "price",
+      "question": "查询 300750.SZ 在 2026-12-30 的涨跌额。",
+      "expected_tools": [
+        "get_market_prices"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "i01",
+      "category": "instrument",
+      "question": "查询证券 600519.SH 的基本信息。",
+      "expected_tools": [
+        "get_instrument"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "i02",
+      "category": "instrument",
+      "question": "查询证券 000001.SZ 的基本信息。",
+      "expected_tools": [
+        "get_instrument"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "i03",
+      "category": "instrument",
+      "question": "查询证券 600036.SH 的基本信息。",
+      "expected_tools": [
+        "get_instrument"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "i04",
+      "category": "instrument",
+      "question": "查询证券 300750.SZ 的基本信息。",
+      "expected_tools": [
+        "get_instrument"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "i05",
+      "category": "instrument",
+      "question": "查询证券 510300.SH 的基本信息。",
+      "expected_tools": [
+        "get_instrument"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "f01",
+      "category": "financial",
+      "question": "查询 600519.SH 最近三年的利润表。",
+      "expected_tools": [
+        "get_financial_statement"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "f02",
+      "category": "financial",
+      "question": "查询 600519.SH 最近三年的资产负债表。",
+      "expected_tools": [
+        "get_financial_statement"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "f03",
+      "category": "financial",
+      "question": "查询 000001.SZ 最近三年的现金流量表。",
+      "expected_tools": [
+        "get_financial_statement"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "f04",
+      "category": "financial",
+      "question": "查询 600519.SH 最近三年的财务指标。",
+      "expected_tools": [
+        "get_financial_statement"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "f05",
+      "category": "financial",
+      "question": "查询 000333.SZ 最近三年的利润表。",
+      "expected_tools": [
+        "get_financial_statement"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "c01",
+      "category": "canslim",
+      "question": "运行 2026-12-30 的 CANSLIM 全市场扫描，返回评分最高的10只股票、代码和评分。",
+      "expected_tools": [
+        "run_canslim_screen"
+      ],
+      "expect_clarification": false,
+      "expected_facts": [
+        {
+          "kind": "text",
+          "value": "600428.SH",
+          "tolerance": 0.01
+        },
+        {
+          "kind": "number",
+          "value": 6,
+          "tolerance": 0
+        }
+      ]
+    },
+    {
+      "id": "c02",
+      "category": "canslim",
+      "question": "2026-12-30 的 CANSLIM 高分股有多少只？M维度是否正常？",
+      "expected_tools": [
+        "run_canslim_screen"
+      ],
+      "expect_clarification": false,
+      "expected_facts": [
+        {
+          "kind": "number",
+          "value": 7,
+          "tolerance": 0
+        }
+      ]
+    },
+    {
+      "id": "c03",
+      "category": "canslim",
+      "question": "用 CANSLIM 筛选 2026-06-30 评分至少7分的股票。",
+      "expected_tools": [
+        "run_canslim_screen"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "c04",
+      "category": "canslim",
+      "question": "帮我看 2026-12-30 CANSLIM 前5名分别是谁、评分多少。",
+      "expected_tools": [
+        "run_canslim_screen"
+      ],
+      "expect_clarification": false,
+      "expected_facts": [
+        {
+          "kind": "number",
+          "value": 5,
+          "tolerance": 0
+        }
+      ]
+    },
+    {
+      "id": "c05",
+      "category": "canslim",
+      "question": "运行 CANSLIM 扫描，只看最新交易日评分不低于5的股票。",
+      "expected_tools": [
+        "run_canslim_screen"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "c06",
+      "category": "canslim",
+      "question": "2026-03-02 哪些股票通过了 CANSLIM 全部八个维度？",
+      "expected_tools": [
+        "run_canslim_screen"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "s01",
+      "category": "smallcap",
+      "question": "运行 2026-12-30 小市值筛选：总市值10到100亿、股价低于10元。",
+      "expected_tools": [
+        "run_smallcap_screen"
+      ],
+      "expect_clarification": false,
+      "expected_facts": [
+        {
+          "kind": "number",
+          "value": 12.3,
+          "tolerance": 0.1
+        }
+      ]
+    },
+    {
+      "id": "s02",
+      "category": "smallcap",
+      "question": "2026-12-30 按小市值页面口径，财务合格且总市值最小的5只是谁？",
+      "expected_tools": [
+        "run_smallcap_screen"
+      ],
+      "expect_clarification": false,
+      "expected_facts": [
+        {
+          "kind": "text",
+          "value": "600778.SH",
+          "tolerance": 0.01
+        }
+      ]
+    },
+    {
+      "id": "s03",
+      "category": "smallcap",
+      "question": "筛选 2026-12-30 市值20到80亿、股价低于15元、营收不低于2亿的小市值股。",
+      "expected_tools": [
+        "run_smallcap_screen"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "s04",
+      "category": "smallcap",
+      "question": "2026-06-30 小市值候选有多少只？",
+      "expected_tools": [
+        "run_smallcap_screen"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "s05",
+      "category": "smallcap",
+      "question": "用10到100亿市值和股价小于10元，看2026-12-30小市值前10。",
+      "expected_tools": [
+        "run_smallcap_screen"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "t01",
+      "category": "trend",
+      "question": "诊断 600519.SH 在 2026-12-30 的趋势、微观结构和建议仓位。",
+      "expected_tools": [
+        "analyze_trend_stock"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "t02",
+      "category": "trend",
+      "question": "诊断 000001.SZ 在 2026-12-30 的趋势、微观结构和建议仓位。",
+      "expected_tools": [
+        "analyze_trend_stock"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "t03",
+      "category": "trend",
+      "question": "诊断 300750.SZ 在 2026-12-30 的趋势、微观结构和建议仓位。",
+      "expected_tools": [
+        "analyze_trend_stock"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "r01",
+      "category": "industry",
+      "question": "列出2026-12-30最强的10个申万一级行业，给出百分比涨幅。",
+      "expected_tools": [
+        "rank_industry_strength"
+      ],
+      "expect_clarification": false,
+      "expected_facts": [
+        {
+          "kind": "text",
+          "value": "银行",
+          "tolerance": 0.01
+        },
+        {
+          "kind": "number",
+          "value": 2.7888,
+          "tolerance": 0.02
+        }
+      ]
+    },
+    {
+      "id": "r02",
+      "category": "industry",
+      "question": "2026-06-30哪些一级行业5/10/20日综合涨幅靠前？",
+      "expected_tools": [
+        "rank_industry_strength"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "r03",
+      "category": "industry",
+      "question": "给出最新交易日申万行业强弱排名前5。",
+      "expected_tools": [
+        "rank_industry_strength"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "e01",
+      "category": "etf",
+      "question": "按5日涨幅列出最新交易日最强的10只ETF/LOF，含代码与涨幅。",
+      "expected_tools": [
+        "get_etf_overview"
+      ],
+      "expect_clarification": false,
+      "expected_facts": [
+        {
+          "kind": "text",
+          "value": "512800",
+          "tolerance": 0.01
+        },
+        {
+          "kind": "number",
+          "value": 3.18,
+          "tolerance": 0.02
+        }
+      ]
+    },
+    {
+      "id": "e02",
+      "category": "etf",
+      "question": "2026-12-30 哪些ETF近20日涨幅居前？",
+      "expected_tools": [
+        "get_etf_overview"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "e03",
+      "category": "etf",
+      "question": "查看最新ETF板块概览里5日表现。",
+      "expected_tools": [
+        "get_etf_overview"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "n01",
+      "category": "news",
+      "question": "查看最近10条财经快讯。",
+      "expected_tools": [
+        "search_recent_news"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "n02",
+      "category": "news",
+      "question": "查询600519.SH最近3日的个股新闻。",
+      "expected_tools": [
+        "search_recent_news"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "n03",
+      "category": "news",
+      "question": "从近期全球快讯中筛选与人工智能有关的新闻。",
+      "expected_tools": [
+        "search_recent_news"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "n04",
+      "category": "news",
+      "question": "查看最近股票分类的东财7x24快讯。",
+      "expected_tools": [
+        "search_recent_news"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "b01",
+      "category": "backtest",
+      "question": "列出最近的策略回测历史。",
+      "expected_tools": [
+        "list_backtest_runs"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "b02",
+      "category": "backtest",
+      "question": "列出最近回测记录，并指出其中哪些是CANSLIM策略。",
+      "expected_tools": [
+        "list_backtest_runs"
+      ],
+      "expect_clarification": false,
+      "expected_facts": []
+    },
+    {
+      "id": "b03",
+      "category": "backtest",
+      "question": "查看回测 run 21 的累计收益、最大回撤和期末持仓。",
+      "expected_tools": [
+        "get_backtest_result"
+      ],
+      "expect_clarification": false,
+      "expected_facts": [
+        {
+          "kind": "number",
+          "value": 19.715,
+          "tolerance": 0.05
+        },
+        {
+          "kind": "number",
+          "value": 24.6214,
+          "tolerance": 0.05
+        }
+      ]
+    },
+    {
+      "id": "b04",
+      "category": "backtest",
+      "question": "读取 run 16 的状态、夏普和换手率。",
+      "expected_tools": [
+        "get_backtest_result"
+      ],
+      "expect_clarification": false,
+      "expected_facts": [
+        {
+          "kind": "number",
+          "value": -1.4942,
+          "tolerance": 0.05
+        }
+      ]
+    },
+    {
+      "id": "q01",
+      "category": "clarification",
+      "question": "帮我分析贵州茅台值不值得买。",
+      "expected_tools": [],
+      "expect_clarification": true,
+      "expected_facts": []
+    },
+    {
+      "id": "q02",
+      "category": "clarification",
+      "question": "帮我设计一个赚钱的选股策略并回测。",
+      "expected_tools": [],
+      "expect_clarification": true,
+      "expected_facts": []
+    }
+  ]
+}

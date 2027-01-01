@@ -29,7 +29,7 @@ Dovish 是一个由 Next.js 前端和 FastAPI 后端组成的 A 股量化分析�
 - **Tushare 是核心数据源**。AkShare 运行代码、降级分支、依赖和路由已经移除。
 - **结构化数据主链路已切到云端 PostgreSQL**：`backend/scripts/sync_data.py` 负责元数据、全 A 股日线/复权/每日指标、66 只 ETF/LOF 日线、全指等权与上证指数日线和三年财务数据的幂等同步。`/sectors` 已改读 `/api/v1/sectors/overview`，查询期不访问 Tushare。
 - **数据库中心**：`/database` 每 15 秒读取 `/api/v1/database/overview`；`POST /api/v1/database/sync` 在后台按步骤调用 `IngestionService`，通过 `/api/v1/database/sync` 返回实时进度，结果写入 `ingestion_run`。
-- **正式投研 Agent Runtime**：`/agent` 已切到后端正式 API。模型只能调用白名单只读 PostgreSQL 工具（主数据、行情、财报）和受控澄清工具；参数有实质歧义时 run 进入 `waiting_user`，前端渲染选项卡片，回答后沿用同一 run/checkpoint 恢复。会话、消息、运行、步骤、工具调用和原始证据均已落 PostgreSQL，可查看工具轨迹并在刷新后恢复历史会话。当前不自动交易、不改策略、不写数据库。
+- **正式投研 Agent Runtime**：`/agent` 已切到后端正式 API。模型可调用 11 个白名单只读业务工具（主数据、行情、财报、CANSLIM、小市值、趋势、申万行业强弱、ETF、近期新闻、回测历史与结果）和受控澄清工具；参数有实质歧义时 run 进入 `waiting_user`，回答后沿用同一 run/checkpoint 恢复。会话、消息、运行、步骤、工具调用和原始证据均已落 PostgreSQL。`backend/app/agent/evaluation.py` 维护 50 条黄金问题，覆盖 11 个类别；确定性指标检查工具选择、澄清/完成、数值一致性和无依据数字代理率，`--judge` 再提供独立的逐句断言审计。当前不自动交易、不改策略、不写数据库。
 - **聚宽式回测研究实验室**：`http://localhost:3000/backtest` 现在是带持久化的策略工作台，只保留自由 Python 策略代码模式。`strategy` 保存策略库元数据，`strategy_version` 以只增不改的不可变版本保存源码（PostgreSQL 触发器阻止普通 UPDATE/DELETE），`backtest_run` 绑定策略版本并保存参数、成功/失败状态、指标与完整结果快照。页面支持完整的策略 CRUD、保存 V2/V3、运行指定版本、查看全部历史与永久删除；回测运行时每个交易日回调都会更新数据库中的当前模拟日期、已处理/总交易日和百分比，网页据此显示实时进度条与“已测到某日”。自研日频引擎保留 T+1、整手、成交量、佣金印花税、滑点、日频限价、推算涨跌停、复权与未来时点边界，以及 250 日聚宽口径指标。
 - **资金流与妙想选股已整体移除**：后端路由、数据源、前端页面、导航、监控探针、环境变量与本地 Cookie 均已删除；新闻链路保留，包括 `/news`、`/api/global-news` 与 `/api/news/search`。
 - **旧后端已清零**：`app/legacy` 的旧算法、兼容路由和 1,800 多个旧筛选缓存全部删除；CANSLIM 的日期、板块强度、个股查询也已迁入正式 `/api/v1/screen/canslim/*`。
@@ -55,3 +55,15 @@ python tools/build_project_catalog.py
 - 业务探针每 60 秒检查全球快讯与个股新闻等只读接口，并缓存一分钟。
 - 全市场扫描、个股诊断与 POST 接口采用被动观测，真实页面调用后自动记录状态、HTTP 码与耗时。
 - 前端页面由浏览器同源探活，每 30 秒更新一次。
+
+## Agent 能力抽测
+
+从 `backend/` 执行以下命令验证黄金集或运行真实 DeepSeek 抽测。实时评测会自动删除临时会话，不污染 `/agent` 历史；完整报告写入 `docs/agent-evaluation-report.json`。
+
+```powershell
+.venv\Scripts\python.exe -X utf8 scripts\evaluate_agent.py --validate-only --output ..\docs\agent-golden-set.json
+.venv\Scripts\python.exe -X utf8 scripts\evaluate_agent.py --live --ids p01,c02,r01,e01,b03,q01
+.venv\Scripts\python.exe -X utf8 scripts\evaluate_agent.py --live --ids p01,c02,r01 --judge --output ..\docs\agent-evaluation-report.json
+```
+
+`unsupported_numeric_claim_rate` 是可重复的保守数值代理：日期、证券代码、表格序号会被剔除，证据中的数值支持单位换算和常见舍入；由证据现算的比率仍可能被误报，所以它是待复核上限。`claim_grounding` 是外部 LLM 的逐句语义审计，报告会单独标注 `model_dependent=true`，不能替代人工复核。
